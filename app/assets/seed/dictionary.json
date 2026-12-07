@@ -1,0 +1,2442 @@
+{
+  "pragmatic": {
+    "word": "pragmatic",
+    "phonetic": "/præɡˈmæt.ɪk/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "务实的；实用主义的",
+    "meaning_en": "dealing with things sensibly and realistically in a way based on practical considerations",
+    "example_sentence": "Local-first software proposes a refreshingly pragmatic alternative."
+  },
+  "idempotent": {
+    "word": "idempotent",
+    "phonetic": "/ˌaɪ.demˈpoʊ.tənt/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "幂等的（多次执行结果一致）",
+    "meaning_en": "denoting an operation that produces the same result whether executed once or multiple times",
+    "example_sentence": "Every mutation must be idempotent and resilient against process termination."
+  },
+  "resilient": {
+    "word": "resilient",
+    "phonetic": "/rɪˈzɪl.jənt/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "有韧性的；能迅速恢复的",
+    "meaning_en": "able to withstand or recover quickly from difficult conditions",
+    "example_sentence": "Local storage makes mobile reading resilient even in airplane mode."
+  },
+  "monotonic": {
+    "word": "monotonic",
+    "phonetic": "/ˌmɑː.nəˈtɑː.nɪk/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "单调的（持续递增或不递减）",
+    "meaning_en": "varying in such a way that it either never decreases or never increases",
+    "example_sentence": "Version counters are monotonic so older updates never overwrite newer state."
+  },
+  "latency": {
+    "word": "latency",
+    "phonetic": "/ˈleɪ.tən.si/",
+    "part_of_speech": "n.",
+    "meaning_zh": "延迟；潜伏期",
+    "meaning_en": "the delay before a transfer of data begins following an instruction",
+    "example_sentence": "Latency below fifty milliseconds makes software feel tactile."
+  },
+  "tactile": {
+    "word": "tactile",
+    "phonetic": "/ˈtæk.taɪl/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "触觉的；有手感的",
+    "meaning_en": "connected with the sense of touch; perceptible by touch",
+    "example_sentence": "Smooth physics springs give mobile apps a tactile calm."
+  },
+  "congested": {
+    "word": "congested",
+    "phonetic": "/kənˈdʒes.tɪd/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "拥堵的；拥挤的",
+    "meaning_en": "so crowded with traffic or data as to hinder movement",
+    "example_sentence": "Packets often stall while crossing congested subway towers."
+  },
+  "embedded": {
+    "word": "embedded",
+    "phonetic": "/ɪmˈbed.ɪd/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "嵌入式的；内嵌的",
+    "meaning_en": "fixed firmly and deeply inside a surrounding system",
+    "example_sentence": "Every tap writes immediately to an embedded SQLite database."
+  },
+  "exponential": {
+    "word": "exponential",
+    "phonetic": "/ˌek.spəˈnen.ʃəl/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "指数级的；成倍增长的",
+    "meaning_en": "increasing or growing more and more rapidly",
+    "example_sentence": "Failed batches retry with exponential backoff to protect battery life."
+  },
+  "backoff": {
+    "word": "backoff",
+    "phonetic": "/ˈbæk.ɔːf/",
+    "part_of_speech": "n.",
+    "meaning_zh": "退避（重试间隔逐步拉长）",
+    "meaning_en": "a strategy of waiting progressively longer intervals between retries",
+    "example_sentence": "Exponential backoff prevents overwhelming an unavailable server."
+  },
+  "semantics": {
+    "word": "semantics",
+    "phonetic": "/səˈmæn.tɪks/",
+    "part_of_speech": "n.",
+    "meaning_zh": "语义；统计口径/含义",
+    "meaning_en": "the meaning or logical interpretation of terms, symbols, or operations",
+    "example_sentence": "Measurement semantics carry even greater weight than transport mechanics."
+  },
+  "cumulative": {
+    "word": "cumulative",
+    "phonetic": "/ˈkjuː.mjə.lə.tɪv/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "累计的；累积的",
+    "meaning_en": "increasing or increased in quantity, degree, or force by successive additions",
+    "example_sentence": "Cumulative reading time should never move backward after syncing."
+  },
+  "continuity": {
+    "word": "continuity",
+    "phonetic": "/ˌkɑːn.təˈnuː.ə.ti/",
+    "part_of_speech": "n.",
+    "meaning_zh": "连续性；连贯性",
+    "meaning_en": "the unbroken and consistent existence or operation of something over time",
+    "example_sentence": "Shared elements preserve spatial continuity between screens."
+  },
+  "coherence": {
+    "word": "coherence",
+    "phonetic": "/koʊˈhɪr.əns/",
+    "part_of_speech": "n.",
+    "meaning_zh": "一致性；连贯性",
+    "meaning_en": "the quality of being logical, consistent, and unified",
+    "example_sentence": "Users feel physical coherence when gestures match momentum."
+  },
+  "momentum": {
+    "word": "momentum",
+    "phonetic": "/moʊˈmen.təm/",
+    "part_of_speech": "n.",
+    "meaning_zh": "动量；势头",
+    "meaning_en": "the impetus gained by a moving object or ongoing habit",
+    "example_sentence": "A morning walk establishes calm momentum for the day ahead."
+  },
+  "pipeline": {
+    "word": "pipeline",
+    "phonetic": "/ˈpaɪp.laɪn/",
+    "part_of_speech": "n.",
+    "meaning_zh": "管线；流水线",
+    "meaning_en": "a linear sequence of specialized stages used to process data or frames",
+    "example_sentence": "The rendering pipeline has only eight milliseconds per frame at 120Hz."
+  },
+  "composite": {
+    "word": "composite",
+    "phonetic": "/kəmˈpɑː.zɪt/",
+    "part_of_speech": "v./n.",
+    "meaning_zh": "合成；复合材料",
+    "meaning_en": "combine separate layers or elements into a single unified image",
+    "example_sentence": "The GPU composites transform and opacity layers without relayout."
+  },
+  "stutter": {
+    "word": "stutter",
+    "phonetic": "/ˈstʌt.ər/",
+    "part_of_speech": "n./v.",
+    "meaning_zh": "卡顿；掉帧抖动",
+    "meaning_en": "an irregular pause or jerk in smooth motion or playback",
+    "example_sentence": "An uncached shadow can cause visible stutter during scrolling."
+  },
+  "velocity": {
+    "word": "velocity",
+    "phonetic": "/vəˈlɑː.sə.ti/",
+    "part_of_speech": "n.",
+    "meaning_zh": "速度；速率",
+    "meaning_en": "the speed of something in a given direction",
+    "example_sentence": "Spring animations inherit your finger velocity directly."
+  },
+  "restraint": {
+    "word": "restraint",
+    "phonetic": "/rɪˈstreɪnt/",
+    "part_of_speech": "n.",
+    "meaning_zh": "克制；节制",
+    "meaning_en": "unemotional, dispassionate, or moderate behavior; disciplined control",
+    "example_sentence": "Restraint separates memorable motion from visual clutter."
+  },
+  "quantization": {
+    "word": "quantization",
+    "phonetic": "/ˌkwɑːn.təˈzeɪ.ʃən/",
+    "part_of_speech": "n.",
+    "meaning_zh": "量化（模型压缩技术）",
+    "meaning_en": "reducing numerical precision of model weights to shrink size and speed inference",
+    "example_sentence": "Quantization compresses language models to fit inside mobile RAM."
+  },
+  "distillation": {
+    "word": "distillation",
+    "phonetic": "/ˌdɪs.təˈleɪ.ʃən/",
+    "part_of_speech": "n.",
+    "meaning_zh": "蒸馏（知识提炼压缩）",
+    "meaning_en": "transferring knowledge from a large neural model into a smaller, faster one",
+    "example_sentence": "Knowledge distillation yields compact models suited for phones."
+  },
+  "inference": {
+    "word": "inference",
+    "phonetic": "/ˈɪn.fɚ.əns/",
+    "part_of_speech": "n.",
+    "meaning_zh": "推理（模型前向预测）",
+    "meaning_en": "running a trained machine learning model to generate predictions",
+    "example_sentence": "On-device inference keeps personal vocabulary notes strictly private."
+  },
+  "throttling": {
+    "word": "throttling",
+    "phonetic": "/ˈθrɑː.təl.ɪŋ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "节流；降频限速",
+    "meaning_en": "deliberately slowing down processing or traffic to prevent overheating or overload",
+    "example_sentence": "Thermal throttling can reduce animation smoothness on warm devices."
+  },
+  "electrolyte": {
+    "word": "electrolyte",
+    "phonetic": "/ɪˈlek.trə.laɪt/",
+    "part_of_speech": "n.",
+    "meaning_zh": "电解质",
+    "meaning_en": "a substance that conducts electric ions inside a battery cell",
+    "example_sentence": "Solid-state cells replace flammable liquid electrolytes with ceramics."
+  },
+  "dendrite": {
+    "word": "dendrite",
+    "phonetic": "/ˈden.draɪt/",
+    "part_of_speech": "n.",
+    "meaning_zh": "枝晶（电池内部针状结晶）",
+    "meaning_en": "a tiny branching crystal structure that can cause short circuits in batteries",
+    "example_sentence": "Solid separators resist microscopic lithium dendrites."
+  },
+  "incremental": {
+    "word": "incremental",
+    "phonetic": "/ˌɪŋ.krəˈmen.təl/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "渐进的；增量的",
+    "meaning_en": "relating to or denoting an increase or addition in small steps",
+    "example_sentence": "Incremental syncing sends only rows modified since the last checkpoint."
+  },
+  "formidable": {
+    "word": "formidable",
+    "phonetic": "/ˈfɔːr.mɪ.də.bəl/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "艰巨的；令人敬畏的",
+    "meaning_en": "inspiring respect or apprehension through being impressively difficult or large",
+    "example_sentence": "Scaling solid-state cells to mass production remains formidable."
+  },
+  "telemetry": {
+    "word": "telemetry",
+    "phonetic": "/təˈlem.ə.tri/",
+    "part_of_speech": "n.",
+    "meaning_zh": "遥测；埋点数据采集",
+    "meaning_en": "the automated collection and transmission of measurements from remote clients",
+    "example_sentence": "Rigorous telemetry starts with an explicit event schema."
+  },
+  "indiscriminate": {
+    "word": "indiscriminate",
+    "phonetic": "/ˌɪn.dɪˈskrɪm.ə.nət/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "不加区分的；盲目的",
+    "meaning_en": "done at random or without careful judgment",
+    "example_sentence": "Indiscriminate logging creates expensive noise in analytics warehouses."
+  },
+  "instrumentation": {
+    "word": "instrumentation",
+    "phonetic": "/ˌɪn.strə.menˈteɪ.ʃən/",
+    "part_of_speech": "n.",
+    "meaning_zh": "埋点；代码插桩监测",
+    "meaning_en": "the code and schemas added to measure application behavior accurately",
+    "example_sentence": "Engineers and analysts should co-author the instrumentation spec."
+  },
+  "immutable": {
+    "word": "immutable",
+    "phonetic": "/ɪˈmjuː.tə.bəl/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "不可变的",
+    "meaning_en": "unchanging over time or unable to be changed",
+    "example_sentence": "Every event shares an immutable common parameter envelope."
+  },
+  "denominator": {
+    "word": "denominator",
+    "phonetic": "/dɪˈnɑː.mə.neɪ.tɚ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "分母（统计基数）",
+    "meaning_en": "the bottom figure in a fraction or ratio, representing the base population",
+    "example_sentence": "Inflated impressions distort conversion funnel denominators."
+  },
+  "dwell": {
+    "word": "dwell",
+    "phonetic": "/dwel/",
+    "part_of_speech": "n./v.",
+    "meaning_zh": "停留；驻留时长",
+    "meaning_en": "remain in a state or location for a measurable interval",
+    "example_sentence": "Cards require 500ms of dwell time before counting as an impression."
+  },
+  "decoupling": {
+    "word": "decoupling",
+    "phonetic": "/diːˈkʌp.lɪŋ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "解耦；分离",
+    "meaning_en": "separating two interdependent components so each can operate independently",
+    "example_sentence": "Decoupling event collection from network upload keeps the UI smooth."
+  },
+  "jittered": {
+    "word": "jittered",
+    "phonetic": "/ˈdʒɪt.ɚd/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "带随机抖动的（避免重试风暴）",
+    "meaning_en": "having slight random timing variation added to avoid synchronized spikes",
+    "example_sentence": "Jittered backoff spreads retry traffic cleanly after outages."
+  },
+  "cryptographic": {
+    "word": "cryptographic",
+    "phonetic": "/ˌkrɪp.təˈɡræf.ɪk/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "密码学的；加密的",
+    "meaning_en": "relating to secure mathematical techniques for protecting information",
+    "example_sentence": "Passkeys use cryptographic key pairs verified by biometrics."
+  },
+  "phishing": {
+    "word": "phishing",
+    "phonetic": "/ˈfɪʃ.ɪŋ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "网络钓鱼攻击",
+    "meaning_en": "fraudulent attempts to steal credentials by masquerading as a trusted site",
+    "example_sentence": "Domain-bound passkeys neutralize fake phishing pages."
+  },
+  "credential": {
+    "word": "credential",
+    "phonetic": "/krɪˈden.ʃəl/",
+    "part_of_speech": "n.",
+    "meaning_zh": "凭证；认证信息",
+    "meaning_en": "a piece of information used to prove identity, such as a token or password",
+    "example_sentence": "Never transmit plaintext credentials over unencrypted channels."
+  },
+  "throughput": {
+    "word": "throughput",
+    "phonetic": "/ˈθruː.pʊt/",
+    "part_of_speech": "n.",
+    "meaning_zh": "吞吐量；处理效率",
+    "meaning_en": "the amount of material, orders, or items passing through a system per unit time",
+    "example_sentence": "Morning throughput keeps neighborhood coffee shops profitable."
+  },
+  "margin": {
+    "word": "margin",
+    "phonetic": "/ˈmɑːr.dʒɪn/",
+    "part_of_speech": "n.",
+    "meaning_zh": "利润率；余量",
+    "meaning_en": "the difference between selling price and cost of production",
+    "example_sentence": "Specialty cafes operate on surprisingly thin margins per cup."
+  },
+  "fatigue": {
+    "word": "fatigue",
+    "phonetic": "/fəˈtiːɡ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "疲劳；倦怠",
+    "meaning_en": "extreme tiredness or weariness resulting from prolonged strain",
+    "example_sentence": "Subscription fatigue is pushing users to audit monthly renewals."
+  },
+  "scrutiny": {
+    "word": "scrutiny",
+    "phonetic": "/ˈskruː.tə.ni/",
+    "part_of_speech": "n.",
+    "meaning_zh": "严格审视；仔细检查",
+    "meaning_en": "critical observation or close examination",
+    "example_sentence": "Buyers now review recurring charges with far greater scrutiny."
+  },
+  "churn": {
+    "word": "churn",
+    "phonetic": "/tʃɝːn/",
+    "part_of_speech": "n.",
+    "meaning_zh": "流失率（用户退订率）",
+    "meaning_en": "the rate at which customers stop subscribing to a service",
+    "example_sentence": "Products lacking weekly habit suffer high subscription churn."
+  },
+  "paradoxically": {
+    "word": "paradoxically",
+    "phonetic": "/ˌper.əˈdɑːk.sɪ.kli/",
+    "part_of_speech": "adv.",
+    "meaning_zh": "看似矛盾地；反常地",
+    "meaning_en": "in a seemingly absurd or self-contradictory way that turns out true",
+    "example_sentence": "Paradoxically, easy cancellation often increases user trust and return rates."
+  },
+  "vanity": {
+    "word": "vanity",
+    "phonetic": "/ˈvæn.ə.ti/",
+    "part_of_speech": "n.",
+    "meaning_zh": "虚荣（如虚荣指标）",
+    "meaning_en": "superficial attractiveness without real substance or actionable value",
+    "example_sentence": "Raw download totals are classic vanity metrics."
+  },
+  "cohort": {
+    "word": "cohort",
+    "phonetic": "/ˈkoʊ.hɔːrt/",
+    "part_of_speech": "n.",
+    "meaning_zh": "同期群；留存分组",
+    "meaning_en": "a group of users sharing a common starting time or characteristic",
+    "example_sentence": "Cohort retention curves reveal whether readers return after day seven."
+  },
+  "funnel": {
+    "word": "funnel",
+    "phonetic": "/ˈfʌn.əl/",
+    "part_of_speech": "n.",
+    "meaning_zh": "漏斗（转化链路）",
+    "meaning_en": "a series of sequential user stages showing drop-off toward a goal",
+    "example_sentence": "The article open-to-finish funnel highlights difficulty drop-off."
+  },
+  "friction": {
+    "word": "friction",
+    "phonetic": "/ˈfrɪk.ʃən/",
+    "part_of_speech": "n.",
+    "meaning_zh": "摩擦；阻力（体验障碍）",
+    "meaning_en": "resistance or difficulty that slows down a user action or habit",
+    "example_sentence": "Reducing vocabulary lookup friction helps beginners finish articles."
+  },
+  "hypothesis": {
+    "word": "hypothesis",
+    "phonetic": "/haɪˈpɑː.θə.sɪs/",
+    "part_of_speech": "n.",
+    "meaning_zh": "假设；实验前提",
+    "meaning_en": "a proposed explanation made as a starting point for testing",
+    "example_sentence": "Leading indicators give product experiments a sharp hypothesis."
+  },
+  "skewed": {
+    "word": "skewed",
+    "phonetic": "/skjuːd/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "偏斜的；有偏差的",
+    "meaning_en": "distorted or pulled unevenly toward one extreme",
+    "example_sentence": "Mean reading time is often skewed by a few heavy readers."
+  },
+  "orthodoxy": {
+    "word": "orthodoxy",
+    "phonetic": "/ˈɔːr.θə.dɑːk.si/",
+    "part_of_speech": "n.",
+    "meaning_zh": "正统观念；传统信条",
+    "meaning_en": "authorized or generally accepted theory, doctrine, or practice",
+    "example_sentence": "Global disruptions challenged just-in-time supply chain orthodoxy."
+  },
+  "fragility": {
+    "word": "fragility",
+    "phonetic": "/frəˈdʒɪl.ə.ti/",
+    "part_of_speech": "n.",
+    "meaning_zh": "脆弱性",
+    "meaning_en": "the quality of being easily broken or disrupted",
+    "example_sentence": "Port closures exposed the hidden fragility of lean networks."
+  },
+  "bottleneck": {
+    "word": "bottleneck",
+    "phonetic": "/ˈbɑː.təl.nek/",
+    "part_of_speech": "n.",
+    "meaning_zh": "瓶颈；卡点",
+    "meaning_en": "a point of congestion or blockage that slows an entire process",
+    "example_sentence": "Shipping bottlenecks stalled factory assembly lines worldwide."
+  },
+  "buffer": {
+    "word": "buffer",
+    "phonetic": "/ˈbʌf.ɚ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "缓冲；储备余量",
+    "meaning_en": "a protective reserve that absorbs unexpected shocks or delays",
+    "example_sentence": "A modest inventory buffer is the price of operational continuity."
+  },
+  "outmaneuver": {
+    "word": "outmaneuver",
+    "phonetic": "/ˌaʊt.məˈnuː.vɚ/",
+    "part_of_speech": "v.",
+    "meaning_zh": "以巧胜强；机动超越",
+    "meaning_en": "use skill and agility to gain an advantage over a larger rival",
+    "example_sentence": "Focused micro-brands often outmaneuver slower legacy giants."
+  },
+  "agile": {
+    "word": "agile",
+    "phonetic": "/ˈædʒ.əl/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "敏捷的；灵活的",
+    "meaning_en": "able to move quickly and adapt easily",
+    "example_sentence": "Agile five-person teams can iterate on feedback within days."
+  },
+  "niche": {
+    "word": "niche",
+    "phonetic": "/niːʃ/",
+    "part_of_speech": "n./adj.",
+    "meaning_zh": "细分市场；小众垂类",
+    "meaning_en": "a specialized segment of the market for a particular kind of product",
+    "example_sentence": "Micro-brands thrive by obsessing over a clearly defined niche."
+  },
+  "iteration": {
+    "word": "iteration",
+    "phonetic": "/ˌɪt.əˈreɪ.ʃən/",
+    "part_of_speech": "n.",
+    "meaning_zh": "迭代；反复优化",
+    "meaning_en": "the repetition of a process to generate successive improvements",
+    "example_sentence": "Direct customer feedback compresses the product iteration cycle."
+  },
+  "moat": {
+    "word": "moat",
+    "phonetic": "/moʊt/",
+    "part_of_speech": "n.",
+    "meaning_zh": "护城河（竞争壁垒）",
+    "meaning_en": "a durable competitive advantage that protects a business from rivals",
+    "example_sentence": "Capital efficiency becomes a powerful strategic moat in tight markets."
+  },
+  "recalibrated": {
+    "word": "recalibrated",
+    "phonetic": "/ˌriːˈkæl.ə.breɪ.tɪd/",
+    "part_of_speech": "v.",
+    "meaning_zh": "重新校准；调整预期",
+    "meaning_en": "adjusted or assessed anew to match changing conditions",
+    "example_sentence": "Higher interest rates swiftly recalibrated investor expectations."
+  },
+  "optionality": {
+    "word": "optionality",
+    "phonetic": "/ˌɑːp.ʃəˈnæl.ə.ti/",
+    "part_of_speech": "n.",
+    "meaning_zh": "选择权；战略灵活性",
+    "meaning_en": "the freedom to choose among favorable paths without forced urgency",
+    "example_sentence": "Strong unit economics give founders long-term strategic optionality."
+  },
+  "timidity": {
+    "word": "timidity",
+    "phonetic": "/tɪˈmɪd.ə.ti/",
+    "part_of_speech": "n.",
+    "meaning_zh": "胆怯；畏缩保守",
+    "meaning_en": "lack of courage or confidence",
+    "example_sentence": "Financial discipline should never be confused with timidity."
+  },
+  "serendipity": {
+    "word": "serendipity",
+    "phonetic": "/ˌser.ənˈdɪp.ə.ti/",
+    "part_of_speech": "n.",
+    "meaning_zh": "意外之喜；偶遇之美",
+    "meaning_en": "the occurrence of finding valuable or agreeable things by chance",
+    "example_sentence": "Curated bookstore shelves spark genuine serendipity."
+  },
+  "curated": {
+    "word": "curated",
+    "phonetic": "/kjʊˈreɪ.tɪd/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "精心策展/挑选的",
+    "meaning_en": "carefully chosen and thoughtfully organized",
+    "example_sentence": "Handwritten staff picks make curated bookshops feel personal."
+  },
+  "restorative": {
+    "word": "restorative",
+    "phonetic": "/rɪˈstɔːr.ə.tɪv/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "恢复精力的；疗愈的",
+    "meaning_en": "having the ability to restore health, calm, or strength",
+    "example_sentence": "Reading uncoated paper pages feels deeply restorative after screen work."
+  },
+  "belonging": {
+    "word": "belonging",
+    "phonetic": "/bɪˈlɔːŋ.ɪŋ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "归属感",
+    "meaning_en": "an affinity for a place or community where one feels welcomed",
+    "example_sentence": "Neighborhood bookstores compete on community and belonging."
+  },
+  "acoustics": {
+    "word": "acoustics",
+    "phonetic": "/əˈkuː.stɪks/",
+    "part_of_speech": "n.",
+    "meaning_zh": "声学设计；音响效果",
+    "meaning_en": "the properties of a room or building that determine how sound travels",
+    "example_sentence": "Timber panels soften acoustics inside bustling civic libraries."
+  },
+  "sanctuary": {
+    "word": "sanctuary",
+    "phonetic": "/ˈsæŋk.tʃu.er.i/",
+    "part_of_speech": "n.",
+    "meaning_zh": "避风港；静谧之所",
+    "meaning_en": "a peaceful place of refuge or safety from noise and stress",
+    "example_sentence": "Quiet courtyards serve as urban sanctuaries for tired commuters."
+  },
+  "threshold": {
+    "word": "threshold",
+    "phonetic": "/ˈθreʃ.hoʊld/",
+    "part_of_speech": "n.",
+    "meaning_zh": "门槛；阈值",
+    "meaning_en": "a doorway or the magnitude that must be exceeded to trigger an effect",
+    "example_sentence": "Reading duration applies a minimum dwell threshold of three seconds."
+  },
+  "patina": {
+    "word": "patina",
+    "phonetic": "/pəˈtiː.nə/",
+    "part_of_speech": "n.",
+    "meaning_zh": "包浆；岁月光泽",
+    "meaning_en": "a soft sheen or surface character developed through age and gentle use",
+    "example_sentence": "Natural cedar develops a warm patina over decades of human presence."
+  },
+  "aroma": {
+    "word": "aroma",
+    "phonetic": "/əˈroʊ.mə/",
+    "part_of_speech": "n.",
+    "meaning_zh": "香气；芬芳",
+    "meaning_en": "a distinctive, typically pleasant smell",
+    "example_sentence": "Follow the warm aroma rising from a night market corner."
+  },
+  "maritime": {
+    "word": "maritime",
+    "phonetic": "/ˈmer.ə.taɪm/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "海上的；海运的",
+    "meaning_en": "connected with the sea, especially in relation to seafaring trade",
+    "example_sentence": "Spices traveled along ancient maritime routes into street recipes."
+  },
+  "heritage": {
+    "word": "heritage",
+    "phonetic": "/ˈher.ə.tɪdʒ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "文化遗产；传统",
+    "meaning_en": "valued traditions, dishes, or buildings passed down from previous generations",
+    "example_sentence": "Hawker centers are cherished as living culinary heritage."
+  },
+  "computational": {
+    "word": "computational",
+    "phonetic": "/ˌkɑːm.pjəˈteɪ.ʃən.əl/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "计算的；算法驱动的",
+    "meaning_en": "involving computers or mathematical algorithms",
+    "example_sentence": "Smartphones rely on computational optics to brighten night shots."
+  },
+  "exposure": {
+    "word": "exposure",
+    "phonetic": "/ɪkˈspoʊ.ʒɚ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "曝光（摄影/埋点曝光）",
+    "meaning_en": "the capture of light on film, or the visibility of an item to a user",
+    "example_sentence": "A single roll of film holds thirty-six deliberate exposures."
+  },
+  "constraint": {
+    "word": "constraint",
+    "phonetic": "/kənˈstreɪnt/",
+    "part_of_speech": "n.",
+    "meaning_zh": "约束；限制条件",
+    "meaning_en": "a limitation or restriction that shapes creative or technical choices",
+    "example_sentence": "Creative constraints encourage photographers to observe light patiently."
+  },
+  "anticipation": {
+    "word": "anticipation",
+    "phonetic": "/ænˌtɪs.əˈpeɪ.ʃən/",
+    "part_of_speech": "n.",
+    "meaning_zh": "期待；期盼",
+    "meaning_en": "the feeling of excitement about something about to happen",
+    "example_sentence": "Waiting for developed negatives restores joyful anticipation."
+  },
+  "cadence": {
+    "word": "cadence",
+    "phonetic": "/ˈkeɪ.dəns/",
+    "part_of_speech": "n.",
+    "meaning_zh": "节奏；韵律",
+    "meaning_en": "a rhythmic sequence or modulation of sound and language",
+    "example_sentence": "Translating poetry requires preserving its musical cadence."
+  },
+  "resonance": {
+    "word": "resonance",
+    "phonetic": "/ˈrez.ə.nəns/",
+    "part_of_speech": "n.",
+    "meaning_zh": "共鸣；回响",
+    "meaning_en": "the power to evoke enduring emotional images or memories",
+    "example_sentence": "Great translation balances accuracy with cultural resonance."
+  },
+  "fidelity": {
+    "word": "fidelity",
+    "phonetic": "/fɪˈdel.ə.ti/",
+    "part_of_speech": "n.",
+    "meaning_zh": "忠实度；保真度",
+    "meaning_en": "faithfulness to an original source, sound, or specification",
+    "example_sentence": "Rigid dictionary fidelity can extinguish a poem’s living pulse."
+  },
+  "caesura": {
+    "word": "caesura",
+    "phonetic": "/siˈʒʊr.ə/",
+    "part_of_speech": "n.",
+    "meaning_zh": "诗行停顿；休止",
+    "meaning_en": "a pause near the middle of a line of verse",
+    "example_sentence": "Translators listen closely to the emotional tempo of a caesura."
+  },
+  "homogenized": {
+    "word": "homogenized",
+    "phonetic": "/həˈmɑː.dʒə.naɪzd/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "同质化的；千篇一律的",
+    "meaning_en": "made uniform or similar at the expense of distinct character",
+    "example_sentence": "Good translation avoids flattening diverse voices into homogenized prose."
+  },
+  "contemplative": {
+    "word": "contemplative",
+    "phonetic": "/kənˈtem.plə.tɪv/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "沉思的；静观的",
+    "meaning_en": "expressing or involving prolonged, thoughtful quiet reflection",
+    "example_sentence": "Contemplative cinema rewards sustained, undivided attention."
+  },
+  "ambient": {
+    "word": "ambient",
+    "phonetic": "/ˈæm.bi.ənt/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "环境的；周围的",
+    "meaning_en": "relating to the immediate surroundings and background atmosphere",
+    "example_sentence": "Ambient rain and quiet footsteps anchor slow films in reality."
+  },
+  "sustained": {
+    "word": "sustained",
+    "phonetic": "/səˈsteɪnd/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "持续的；持久的",
+    "meaning_en": "continuing for an extended period without interruption",
+    "example_sentence": "Undivided, sustained attention has become rare in modern life."
+  },
+  "circadian": {
+    "word": "circadian",
+    "phonetic": "/sɝːˈkeɪ.di.ən/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "昼夜节律的（生物钟）",
+    "meaning_en": "recurring naturally on a twenty-four-hour biological cycle",
+    "example_sentence": "Morning sunlight aligns your circadian clock faster than coffee."
+  },
+  "overcast": {
+    "word": "overcast",
+    "phonetic": "/ˈoʊ.vɚ.kæst/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "阴天的；多云的",
+    "meaning_en": "marked by a covering of gray cloud across the sky",
+    "example_sentence": "Even on overcast mornings, outdoor daylight beats indoor bulbs."
+  },
+  "melatonin": {
+    "word": "melatonin",
+    "phonetic": "/ˌmel.əˈtoʊ.nɪn/",
+    "part_of_speech": "n.",
+    "meaning_zh": "褪黑素",
+    "meaning_en": "a hormone regulating the sleep-wake cycle",
+    "example_sentence": "Early sunlight sets a reliable countdown toward evening melatonin."
+  },
+  "culprit": {
+    "word": "culprit",
+    "phonetic": "/ˈkʌl.prɪt/",
+    "part_of_speech": "n.",
+    "meaning_zh": "罪魁祸首；主因",
+    "meaning_en": "the cause of a problem or difficulty",
+    "example_sentence": "The culprit behind broken reading habits is usually friction, not laziness."
+  },
+  "intimidating": {
+    "word": "intimidating",
+    "phonetic": "/ɪnˈtɪm.ə.deɪ.tɪŋ/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "令人生畏的；吓人的",
+    "meaning_en": "having a daunting or overwhelming effect",
+    "example_sentence": "Starting with a short article feels less intimidating than a thick book."
+  },
+  "compounding": {
+    "word": "compounding",
+    "phonetic": "/kəmˈpaʊn.dɪŋ/",
+    "part_of_speech": "v./adj.",
+    "meaning_zh": "复利增长的；累积叠加的",
+    "meaning_en": "building up steadily over time so gains build upon earlier gains",
+    "example_sentence": "Saving three words a night compounds remarkably over a season."
+  },
+  "versatile": {
+    "word": "versatile",
+    "phonetic": "/ˈvɝː.sə.təl/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "多功能的；百搭的",
+    "meaning_en": "able to adapt or be used for many different purposes",
+    "example_sentence": "Five versatile pantry staples unlock dozens of quick dinners."
+  },
+  "caramelized": {
+    "word": "caramelized",
+    "phonetic": "/ˈker.ə.mə.laɪzd/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "焦糖化的（煎烤至香甜微焦）",
+    "meaning_en": "cooked slowly or at high heat until natural sugars turn golden and sweet",
+    "example_sentence": "Roast vegetables at high heat until the edges turn caramelized."
+  },
+  "decompression": {
+    "word": "decompression",
+    "phonetic": "/ˌdiː.kəmˈpreʃ.ən/",
+    "part_of_speech": "n.",
+    "meaning_zh": "减压；放松过渡",
+    "meaning_en": "a period of easing pressure and unwinding after intense effort",
+    "example_sentence": "Cooking dinner offers a tactile decompression ritual after work."
+  },
+  "synchronize": {
+    "word": "synchronize",
+    "phonetic": "/ˈsɪŋ.krə.naɪz/",
+    "part_of_speech": "v.",
+    "meaning_zh": "同步；使步调一致",
+    "meaning_en": "cause to occur or operate at the same time or rate",
+    "example_sentence": "Local meal times help synchronize your body clock after flights."
+  },
+  "peripheral": {
+    "word": "peripheral",
+    "phonetic": "/pəˈrɪf.ɚ.əl/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "周边的；外围的",
+    "meaning_en": "relating to or situated on the edge of vision or a central system",
+    "example_sentence": "Objects in peripheral vision quietly compete for neural attention."
+  },
+  "cognitive": {
+    "word": "cognitive",
+    "phonetic": "/ˈkɑːɡ.nə.tɪv/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "认知的；思维的",
+    "meaning_en": "relating to mental processes of perception, memory, and reasoning",
+    "example_sentence": "A calm desk lowers cognitive load during deep work."
+  },
+  "sterile": {
+    "word": "sterile",
+    "phonetic": "/ˈster.əl/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "冰冷乏味的；无菌的",
+    "meaning_en": "lacking warmth, imagination, or lively human character",
+    "example_sentence": "Orderly workspaces do not need to look sterile or cold."
+  },
+  "debris": {
+    "word": "debris",
+    "phonetic": "/dəˈbriː/",
+    "part_of_speech": "n.",
+    "meaning_zh": "杂物；碎片残骸",
+    "meaning_en": "scattered remnants or clutter left behind",
+    "example_sentence": "Clearing yesterday’s debris removes morning startup hesitation."
+  },
+  "unsolicited": {
+    "word": "unsolicited",
+    "phonetic": "/ˌʌn.səˈlɪs.ɪ.tɪd/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "未经请求的；不请自来的",
+    "meaning_en": "not asked for; given or done voluntarily without invitation",
+    "example_sentence": "Generous listeners resist jumping in with unsolicited advice."
+  },
+  "articulate": {
+    "word": "articulate",
+    "phonetic": "/ɑːrˈtɪk.jə.leɪt/",
+    "part_of_speech": "v./adj.",
+    "meaning_zh": "清晰表达；口齿伶俐的",
+    "meaning_en": "express an idea or feeling fluently and coherently",
+    "example_sentence": "Quiet attention helps people articulate what they truly think."
+  },
+  "monologue": {
+    "word": "monologue",
+    "phonetic": "/ˈmɑː.nə.lɔːɡ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "独白；长篇自说自话",
+    "meaning_en": "a long speech by one person that leaves little room for dialogue",
+    "example_sentence": "Stepping outside our rehearsed monologue deepens trust."
+  },
+  "application": {
+    "word": "application",
+    "phonetic": "/ˌæp.ləˈkeɪ.ʃən/",
+    "part_of_speech": "n.",
+    "meaning_zh": "应用程序；应用",
+    "meaning_en": "a software program designed to fulfill a particular purpose for a user",
+    "example_sentence": "Open almost any mobile application on a crowded subway train."
+  },
+  "ritual": {
+    "word": "ritual",
+    "phonetic": "/ˈrɪtʃ.u.əl/",
+    "part_of_speech": "n.",
+    "meaning_zh": "仪式；固定习惯",
+    "meaning_en": "a series of actions regularly and invariably followed as a comforting habit",
+    "example_sentence": "A two-minute shutdown ritual clears the desk for tomorrow."
+  },
+  "canvas": {
+    "word": "canvas",
+    "phonetic": "/ˈkæn.vəs/",
+    "part_of_speech": "n.",
+    "meaning_zh": "画布；界面载体",
+    "meaning_en": "a surface on which graphics or content are drawn and displayed",
+    "example_sentence": "CustomPainter draws smooth confetti directly on the Flutter canvas."
+  },
+  "skeleton": {
+    "word": "skeleton",
+    "phonetic": "/ˈskel.ə.tən/",
+    "part_of_speech": "n.",
+    "meaning_zh": "骨架屏；框架",
+    "meaning_en": "a lightweight placeholder layout displayed while data finishes loading",
+    "example_sentence": "A pulsing shimmer skeleton avoids harsh screen flashes."
+  },
+  "stubborn": {
+    "word": "stubborn",
+    "phonetic": "/ˈstʌb.ɚn/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "顽固的；迟迟不退的",
+    "meaning_en": "having or showing dogged determination not to change or move",
+    "example_sentence": "Users dislike staring at a stubborn loading spinner offline."
+  },
+  "processor": {
+    "word": "processor",
+    "phonetic": "/ˈprɑː.ses.ɚ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "处理器；芯片",
+    "meaning_en": "the computing unit inside a device that executes program instructions",
+    "example_sentence": "Smartphone processors easily handle local SQLite queries in under a millisecond."
+  },
+  "alternative": {
+    "word": "alternative",
+    "phonetic": "/ɑːlˈtɝː.nə.tɪv/",
+    "part_of_speech": "n./adj.",
+    "meaning_zh": "替代方案；可供选择的",
+    "meaning_en": "one of two or more available possibilities",
+    "example_sentence": "Local-first design offers a pragmatic alternative to spinner-heavy apps."
+  },
+  "database": {
+    "word": "database",
+    "phonetic": "/ˈdeɪ.tə.beɪs/",
+    "part_of_speech": "n.",
+    "meaning_zh": "数据库",
+    "meaning_en": "a structured set of data held in storage for fast querying and persistence",
+    "example_sentence": "SQLite provides an embedded relational database right on the phone."
+  },
+  "interface": {
+    "word": "interface",
+    "phonetic": "/ˈɪn.tɚ.feɪs/",
+    "part_of_speech": "n.",
+    "meaning_zh": "界面；接口",
+    "meaning_en": "the visual surface or boundary where a user interacts with software",
+    "example_sentence": "The interface responds within a single frame even in airplane mode."
+  },
+  "discipline": {
+    "word": "discipline",
+    "phonetic": "/ˈdɪs.ə.plɪn/",
+    "part_of_speech": "n.",
+    "meaning_zh": "纪律；工程规范",
+    "meaning_en": "controlled, methodical behavior and adherence to high standards",
+    "example_sentence": "Telemetry discipline matters far more than raw event volume."
+  },
+  "mutation": {
+    "word": "mutation",
+    "phonetic": "/mjuːˈteɪ.ʃən/",
+    "part_of_speech": "n.",
+    "meaning_zh": "变更；写操作",
+    "meaning_en": "a change or write operation applied to application state or data",
+    "example_sentence": "Offline mutations are recorded in the sync outbox table."
+  },
+  "termination": {
+    "word": "termination",
+    "phonetic": "/ˌtɝː.məˈneɪ.ʃən/",
+    "part_of_speech": "n.",
+    "meaning_zh": "终止（如进程被杀）",
+    "meaning_en": "the action of bringing something or coming to an end",
+    "example_sentence": "Flushing on pause protects progress against sudden process termination."
+  },
+  "connectivity": {
+    "word": "connectivity",
+    "phonetic": "/ˌkɑː.nekˈtɪv.ə.ti/",
+    "part_of_speech": "n.",
+    "meaning_zh": "网络连接状态",
+    "meaning_en": "the state or quality of being connected to a network",
+    "example_sentence": "When connectivity returns, queued events upload automatically."
+  },
+  "conflict": {
+    "word": "conflict",
+    "phonetic": "/ˈkɑːn.flɪkt/",
+    "part_of_speech": "n.",
+    "meaning_zh": "冲突（多端数据不一致）",
+    "meaning_en": "a disagreement or incompatibility between concurrent updates",
+    "example_sentence": "Last-write-wins with version checks handles sync conflicts predictably."
+  },
+  "craftsmanship": {
+    "word": "craftsmanship",
+    "phonetic": "/ˈkræfts.mən.ʃɪp/",
+    "part_of_speech": "n.",
+    "meaning_zh": "工匠精神；精致品质",
+    "meaning_en": "skill and care shown in making something of high quality",
+    "example_sentence": "Sub-50ms responsiveness elevates perceived craftsmanship."
+  },
+  "annotation": {
+    "word": "annotation",
+    "phonetic": "/ˌæn.əˈteɪ.ʃən/",
+    "part_of_speech": "n.",
+    "meaning_zh": "批注；标注",
+    "meaning_en": "a note or highlight added to a text to explain or save key points",
+    "example_sentence": "Saved words appear as subtle inline annotations inside the article."
+  },
+  "effortless": {
+    "word": "effortless",
+    "phonetic": "/ˈef.ɚt.ləs/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "毫不费力的；自然流畅的",
+    "meaning_en": "requiring no visible strain or awkward exertion",
+    "example_sentence": "Great mobile transitions feel effortless under the thumb."
+  },
+  "gesture": {
+    "word": "gesture",
+    "phonetic": "/ˈdʒes.tʃɚ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "手势；交互动作",
+    "meaning_en": "a physical finger movement on a touchscreen to control an interface",
+    "example_sentence": "The swipe-back gesture tracks your finger and springs back if canceled."
+  },
+  "simulation": {
+    "word": "simulation",
+    "phonetic": "/ˌsɪm.jəˈleɪ.ʃən/",
+    "part_of_speech": "n.",
+    "meaning_zh": "模拟；物理仿真",
+    "meaning_en": "imitation of a real-world physical process through mathematical models",
+    "example_sentence": "Spring simulations feel more natural than fixed linear easing."
+  },
+  "orientation": {
+    "word": "orientation",
+    "phonetic": "/ˌɔːr.i.enˈteɪ.ʃən/",
+    "part_of_speech": "n.",
+    "meaning_zh": "空间方向感；定位",
+    "meaning_en": "the sense of where one is relative to surrounding elements",
+    "example_sentence": "Hero transitions preserve spatial orientation when opening a card."
+  },
+  "comprehension": {
+    "word": "comprehension",
+    "phonetic": "/ˌkɑːm.prɪˈhen.ʃən/",
+    "part_of_speech": "n.",
+    "meaning_zh": "理解；阅读理解",
+    "meaning_en": "the ability to understand spoken or written language",
+    "example_sentence": "Clear typography directly improves English reading comprehension."
+  },
+  "parameter": {
+    "word": "parameter",
+    "phonetic": "/pəˈræm.ə.tɚ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "参数；指标",
+    "meaning_en": "a measurable variable defining system behavior or event payloads",
+    "example_sentence": "Analytics events distinguish required and optional business parameters."
+  },
+  "accelerator": {
+    "word": "accelerator",
+    "phonetic": "/ækˈsel.ə.reɪ.tɚ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "加速器（硬件协处理器）",
+    "meaning_en": "specialized hardware designed to speed up specific computations",
+    "example_sentence": "Mobile neural accelerators evaluate compact models efficiently."
+  },
+  "idiom": {
+    "word": "idiom",
+    "phonetic": "/ˈɪd.i.əm/",
+    "part_of_speech": "n.",
+    "meaning_zh": "习语；惯用语",
+    "meaning_en": "a group of words whose figurative meaning differs from literal definitions",
+    "example_sentence": "Long-pressing explains unfamiliar vocabulary and idioms in context."
+  },
+  "encyclopedic": {
+    "word": "encyclopedic",
+    "phonetic": "/ɪnˌsaɪ.kləˈpiː.dɪk/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "百科全书式的；渊博的",
+    "meaning_en": "comprehensive in scope and covering wide areas of knowledge",
+    "example_sentence": "Small models excel at focused chores rather than encyclopedic recall."
+  },
+  "architecture": {
+    "word": "architecture",
+    "phonetic": "/ˈɑːr.kə.tek.tʃɚ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "架构；建筑学",
+    "meaning_en": "the fundamental design and structural organization of a system or building",
+    "example_sentence": "Offline-first architecture treats local SQLite as the primary store."
+  },
+  "conventional": {
+    "word": "conventional",
+    "phonetic": "/kənˈven.ʃən.əl/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "传统的；常规的",
+    "meaning_en": "based on or in accordance with what is generally done or believed",
+    "example_sentence": "Conventional batteries rely on liquid electrolytes."
+  },
+  "flammable": {
+    "word": "flammable",
+    "phonetic": "/ˈflæm.ə.bəl/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "易燃的",
+    "meaning_en": "easily set on fire",
+    "example_sentence": "Solid ceramic barriers eliminate flammable liquid risk."
+  },
+  "conductivity": {
+    "word": "conductivity",
+    "phonetic": "/ˌkɑːn.dʌkˈtɪv.ə.ti/",
+    "part_of_speech": "n.",
+    "meaning_zh": "导电性；传导率",
+    "meaning_en": "the degree to which a material conducts electricity or heat",
+    "example_sentence": "Microscopic gaps during cycling can degrade battery conductivity."
+  },
+  "prototype": {
+    "word": "prototype",
+    "phonetic": "/ˈproʊ.tə.taɪp/",
+    "part_of_speech": "n.",
+    "meaning_zh": "原型；样机",
+    "meaning_en": "a first or preliminary version from which other forms are developed",
+    "example_sentence": "Moving from lab prototypes to mass manufacturing takes years."
+  },
+  "tolerance": {
+    "word": "tolerance",
+    "phonetic": "/ˈtɑː.lɚ.əns/",
+    "part_of_speech": "n.",
+    "meaning_zh": "公差；容忍度",
+    "meaning_en": "the permissible limit of variation in a physical dimension or process",
+    "example_sentence": "Precision factories enforce micrometer-level manufacturing tolerances."
+  },
+  "dashboard": {
+    "word": "dashboard",
+    "phonetic": "/ˈdæʃ.bɔːrd/",
+    "part_of_speech": "n.",
+    "meaning_zh": "看板；数据仪表盘",
+    "meaning_en": "a visual summary screen presenting key metrics and trends at a glance",
+    "example_sentence": "The Insights dashboard plots your seven-day reading duration trend."
+  },
+  "envelope": {
+    "word": "envelope",
+    "phonetic": "/ˈen.və.loʊp/",
+    "part_of_speech": "n.",
+    "meaning_zh": "公共信封结构（通用外层字段）",
+    "meaning_en": "a standard wrapper containing shared metadata around a payload",
+    "example_sentence": "Every event shares a standard envelope with device_id and session_id."
+  },
+  "mandatory": {
+    "word": "mandatory",
+    "phonetic": "/ˈmæn.də.tɔːr.i/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "必填的；强制性的",
+    "meaning_en": "required by rules or schema; obligatory",
+    "example_sentence": "Schema validation rejects events missing mandatory fields."
+  },
+  "bandwidth": {
+    "word": "bandwidth",
+    "phonetic": "/ˈbænd.wɪdθ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "带宽；精力余量",
+    "meaning_en": "data transmission capacity, or mental capacity for focus",
+    "example_sentence": "Batched uploads save cellular bandwidth and battery power."
+  },
+  "specification": {
+    "word": "specification",
+    "phonetic": "/ˌspes.ə.fəˈkeɪ.ʃən/",
+    "part_of_speech": "n.",
+    "meaning_zh": "规范；技术说明文档",
+    "meaning_en": "a detailed description of design criteria and data contracts",
+    "example_sentence": "Co-authoring the event specification prevents metric drift."
+  },
+  "biometric": {
+    "word": "biometric",
+    "phonetic": "/ˌbaɪ.oʊˈmet.rɪk/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "生物识别的（指纹/面容）",
+    "meaning_en": "relating to automated recognition based on physical traits",
+    "example_sentence": "Biometric verification unlocks device-bound passkeys effortlessly."
+  },
+  "routine": {
+    "word": "routine",
+    "phonetic": "/ruːˈtiːn/",
+    "part_of_speech": "n.",
+    "meaning_zh": "日常惯例；作息习惯",
+    "meaning_en": "a regular sequence of actions followed daily",
+    "example_sentence": "Ten minutes of morning reading builds an effortless daily routine."
+  },
+  "hospitality": {
+    "word": "hospitality",
+    "phonetic": "/ˌhɑː.spəˈtæl.ə.ti/",
+    "part_of_speech": "n.",
+    "meaning_zh": "待客之道；热情款待",
+    "meaning_en": "the friendly and generous reception and entertainment of guests",
+    "example_sentence": "Warm hospitality turns first-time coffee buyers into regulars."
+  },
+  "predictable": {
+    "word": "predictable",
+    "phonetic": "/prɪˈdɪk.tə.bəl/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "可预测的；稳定的",
+    "meaning_en": "behaving or occurring in a reliable, expected way",
+    "example_sentence": "Repeat neighbors give local cafes predictable cash flow."
+  },
+  "transparent": {
+    "word": "transparent",
+    "phonetic": "/trænsˈper.ənt/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "透明的；清晰坦诚的",
+    "meaning_en": "easy to perceive, understand, or verify without hidden terms",
+    "example_sentence": "Transparent pricing earns far deeper customer loyalty."
+  },
+  "utility": {
+    "word": "utility",
+    "phonetic": "/juːˈtɪl.ə.ti/",
+    "part_of_speech": "n.",
+    "meaning_zh": "实用价值；效用",
+    "meaning_en": "the state of being useful, helpful, or practically valuable",
+    "example_sentence": "Apps without clear weekly utility get canceled quickly."
+  },
+  "retention": {
+    "word": "retention",
+    "phonetic": "/rɪˈten.ʃən/",
+    "part_of_speech": "n.",
+    "meaning_zh": "留存；记忆保持",
+    "meaning_en": "continued use by customers, or the ability to remember learned words",
+    "example_sentence": "Reviewing saved vocabulary in context boosts long-term retention."
+  },
+  "distribution": {
+    "word": "distribution",
+    "phonetic": "/ˌdɪs.trəˈbjuː.ʃən/",
+    "part_of_speech": "n.",
+    "meaning_zh": "分布（统计学分布）",
+    "meaning_en": "the way values are spread across a range or over time",
+    "example_sentence": "Percentile distributions reflect typical readers better than averages."
+  },
+  "leverage": {
+    "word": "leverage",
+    "phonetic": "/ˈlev.ɚ.ɪdʒ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "杠杆效应；关键撬动点",
+    "meaning_en": "the power to achieve outsized impact from a focused effort",
+    "example_sentence": "Segmenting completion funnels reveals high-leverage product fixes."
+  },
+  "resilience": {
+    "word": "resilience",
+    "phonetic": "/rɪˈzɪl.jəns/",
+    "part_of_speech": "n.",
+    "meaning_zh": "韧性；抗风险能力",
+    "meaning_en": "the capacity to recover quickly from difficulties or disruptions",
+    "example_sentence": "Dual-sourcing trades minor margin for major supply chain resilience."
+  },
+  "forecasting": {
+    "word": "forecasting",
+    "phonetic": "/ˈfɔːr.kæs.tɪŋ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "预测；预估",
+    "meaning_en": "estimating future demand or trends from historical signals",
+    "example_sentence": "Real-time inventory feeds improve demand forecasting accuracy."
+  },
+  "enthusiast": {
+    "word": "enthusiast",
+    "phonetic": "/ɪnˈθuː.zi.æst/",
+    "part_of_speech": "n.",
+    "meaning_zh": "发烧友；忠实爱好者",
+    "meaning_en": "a person who is deeply interested and invested in a particular subject",
+    "example_sentence": "Delighting ten thousand enthusiasts builds a durable micro-brand."
+  },
+  "accountability": {
+    "word": "accountability",
+    "phonetic": "/əˌkaʊn.təˈbɪl.ə.ti/",
+    "part_of_speech": "n.",
+    "meaning_zh": "问责制；清晰担当",
+    "meaning_en": "clear responsibility for outcomes and decisions",
+    "example_sentence": "Small senior teams with clear accountability ship cohesive software."
+  },
+  "turbulence": {
+    "word": "turbulence",
+    "phonetic": "/ˈtɝː.bjə.ləns/",
+    "part_of_speech": "n.",
+    "meaning_zh": "动荡；颠簸",
+    "meaning_en": "violent or unsteady movement in air, markets, or economies",
+    "example_sentence": "Cash efficiency lets companies ride out macroeconomic turbulence."
+  },
+  "nostalgic": {
+    "word": "nostalgic",
+    "phonetic": "/nɑːˈstæl.dʒɪk/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "怀旧的",
+    "meaning_en": "characterized by a sentimental longing for the past",
+    "example_sentence": "Independent bookstores proved far more vital than nostalgic relics."
+  },
+  "algorithm": {
+    "word": "algorithm",
+    "phonetic": "/ˈæl.ɡə.rɪ.ðəm/",
+    "part_of_speech": "n.",
+    "meaning_zh": "算法",
+    "meaning_en": "a step-by-step computational procedure for ranking or solving problems",
+    "example_sentence": "Human curation offers surprises algorithms rarely suggest."
+  },
+  "infrastructure": {
+    "word": "infrastructure",
+    "phonetic": "/ˈɪn.frə.strʌk.tʃɚ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "基础设施",
+    "meaning_en": "the basic physical and organizational systems needed for society or software",
+    "example_sentence": "Quiet public libraries are vital civic infrastructure."
+  },
+  "metropolitan": {
+    "word": "metropolitan",
+    "phonetic": "/ˌmet.rəˈpɑː.lə.tən/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "大都市的",
+    "meaning_en": "relating to a large, densely populated city and its surroundings",
+    "example_sentence": "Metropolitan life bombards commuters with constant noise."
+  },
+  "democratic": {
+    "word": "democratic",
+    "phonetic": "/ˌdem.əˈkræt.ɪk/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "大众共享的；民主平等的",
+    "meaning_en": "accessible to and serving all members of the public equally",
+    "example_sentence": "Free public libraries remain deeply democratic cultural spaces."
+  },
+  "biography": {
+    "word": "biography",
+    "phonetic": "/baɪˈɑː.ɡrə.fi/",
+    "part_of_speech": "n.",
+    "meaning_zh": "传记；生活史",
+    "meaning_en": "an account of someone’s life or the story of a place",
+    "example_sentence": "Street food writes the unfiltered biography of working cities."
+  },
+  "migration": {
+    "word": "migration",
+    "phonetic": "/maɪˈɡreɪ.ʃən/",
+    "part_of_speech": "n.",
+    "meaning_zh": "迁徙；移民融合",
+    "meaning_en": "movement of people from one region to another bringing culture and craft",
+    "example_sentence": "Night market dishes map centuries of regional migration."
+  },
+  "deliberate": {
+    "word": "deliberate",
+    "phonetic": "/dɪˈlɪb.ɚ.ət/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "从容有意的；深思熟虑的",
+    "meaning_en": "done consciously, carefully, and without haste",
+    "example_sentence": "Thirty-six exposures encourage deliberate observation."
+  },
+  "metaphor": {
+    "word": "metaphor",
+    "phonetic": "/ˈmet.ə.fɔːr/",
+    "part_of_speech": "n.",
+    "meaning_zh": "隐喻；比喻",
+    "meaning_en": "a figure of speech describing one thing in terms of another",
+    "example_sentence": "Literary translators reimagine metaphors so they still breathe."
+  },
+  "symmetry": {
+    "word": "symmetry",
+    "phonetic": "/ˈsɪm.ə.tri/",
+    "part_of_speech": "n.",
+    "meaning_zh": "对称性；匀称",
+    "meaning_en": "balanced proportion and correspondence between parts",
+    "example_sentence": "Grammatical symmetries rarely match one-for-one across languages."
+  },
+  "gravity": {
+    "word": "gravity",
+    "phonetic": "/ˈɡræv.ə.ti/",
+    "part_of_speech": "n.",
+    "meaning_zh": "分量；严肃性；重力",
+    "meaning_en": "importance and emotional weight, or the physical pull toward earth",
+    "example_sentence": "Quiet gestures carry immense emotional gravity in slow cinema."
+  },
+  "stimulation": {
+    "word": "stimulation",
+    "phonetic": "/ˌstɪm.jəˈleɪ.ʃən/",
+    "part_of_speech": "n.",
+    "meaning_zh": "刺激；感官激发",
+    "meaning_en": "encouragement of heightened nervous or mental activity",
+    "example_sentence": "Stepping away from constant stimulation sharpens perception."
+  },
+  "circulation": {
+    "word": "circulation",
+    "phonetic": "/ˌsɝː.kjəˈleɪ.ʃən/",
+    "part_of_speech": "n.",
+    "meaning_zh": "血液循环；流通",
+    "meaning_en": "the continuous movement of blood or air through a system",
+    "example_sentence": "A brief morning walk wakes up circulation gently."
+  },
+  "consistency": {
+    "word": "consistency",
+    "phonetic": "/kənˈsɪs.tən.si/",
+    "part_of_speech": "n.",
+    "meaning_zh": "一致性；坚持不懈",
+    "meaning_en": "reliability and steady repetition over time",
+    "example_sentence": "Consistency beats occasional marathon study sessions."
+  },
+  "nourishing": {
+    "word": "nourishing",
+    "phonetic": "/ˈnɝː.ɪ.ʃɪŋ/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "滋养的；营养丰富的",
+    "meaning_en": "providing the nutrients or care needed for health and energy",
+    "example_sentence": "Five staples turn into a nourishing dinner in fifteen minutes."
+  },
+  "aromatic": {
+    "word": "aromatic",
+    "phonetic": "/ˌer.əˈmæt.ɪk/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "芳香的；香料味浓郁的",
+    "meaning_en": "having a pleasant, distinctive fragrance",
+    "example_sentence": "Sautéing garlic gently releases its sweet aromatic oils."
+  },
+  "hydration": {
+    "word": "hydration",
+    "phonetic": "/haɪˈdreɪ.ʃən/",
+    "part_of_speech": "n.",
+    "meaning_zh": "补水；水合度",
+    "meaning_en": "the process of maintaining adequate water levels",
+    "example_sentence": "Proper hydration eases travel fatigue after long flights."
+  },
+  "hesitation": {
+    "word": "hesitation",
+    "phonetic": "/ˌhez.əˈteɪ.ʃən/",
+    "part_of_speech": "n.",
+    "meaning_zh": "犹豫；迟疑",
+    "meaning_en": "the action of pausing before acting due to uncertainty or friction",
+    "example_sentence": "A tidy desk removes morning startup hesitation immediately."
+  },
+  "rehearsed": {
+    "word": "rehearsed",
+    "phonetic": "/rɪˈhɝːst/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "预先排练好的；套路化的",
+    "meaning_en": "practiced or prepared mentally in advance rather than spontaneous",
+    "example_sentence": "Quiet your rehearsed reply and ask one curious follow-up question."
+  },
+  "courage": {
+    "word": "courage",
+    "phonetic": "/ˈkɝː.ɪdʒ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "勇气；胆识",
+    "meaning_en": "the mental strength to act calmly in the face of difficulty or impulse",
+    "example_sentence": "Attentive listening takes quiet courage in a noisy culture."
+  },
+  "progress": {
+    "word": "progress",
+    "phonetic": "/ˈprɑː.ɡres/",
+    "part_of_speech": "n.",
+    "meaning_zh": "进度；进展",
+    "meaning_en": "forward movement toward completion or mastery",
+    "example_sentence": "Reading progress saves automatically before the app pauses."
+  },
+  "vocabulary": {
+    "word": "vocabulary",
+    "phonetic": "/voʊˈkæb.jə.ler.i/",
+    "part_of_speech": "n.",
+    "meaning_zh": "词汇；生词本",
+    "meaning_en": "the body of words known or collected by a learner",
+    "example_sentence": "Tap any saved item in your vocabulary list to jump right back to its source sentence."
+  },
+  "offline": {
+    "word": "offline",
+    "phonetic": "/ˌɔːfˈlaɪn/",
+    "part_of_speech": "adj./adv.",
+    "meaning_zh": "离线的；断网状态的",
+    "meaning_en": "operating independently without an active internet connection",
+    "example_sentence": "LexiRead supports complete offline reading and vocabulary study."
+  },
+  "sync": {
+    "word": "sync",
+    "phonetic": "/sɪŋk/",
+    "part_of_speech": "v./n.",
+    "meaning_zh": "同步",
+    "meaning_en": "reconcile local device records with a remote server",
+    "example_sentence": "Changes queue locally and sync cleanly when connectivity returns."
+  },
+  "streak": {
+    "word": "streak",
+    "phonetic": "/striːk/",
+    "part_of_speech": "n.",
+    "meaning_zh": "连续打卡记录",
+    "meaning_en": "a continuous period of repeated daily achievement",
+    "example_sentence": "Finishing today’s article extends your daily reading streak."
+  },
+  "session": {
+    "word": "session",
+    "phonetic": "/ˈseʃ.ən/",
+    "part_of_speech": "n.",
+    "meaning_zh": "会话（埋点统计周期）",
+    "meaning_en": "a continuous period of user engagement bounded by an inactivity threshold",
+    "example_sentence": "Returning after thirty seconds in the background starts a new session."
+  },
+  "summary": {
+    "word": "summary",
+    "phonetic": "/ˈsʌm.ɚ.i/",
+    "part_of_speech": "n.",
+    "meaning_zh": "摘要；总结",
+    "meaning_en": "a brief statement capturing the main points of a longer text",
+    "example_sentence": "Each card previews a concise editorial summary before opening."
+  },
+  "difficulty": {
+    "word": "difficulty",
+    "phonetic": "/ˈdɪf.ə.kəl.ti/",
+    "part_of_speech": "n.",
+    "meaning_zh": "难度等级",
+    "meaning_en": "the level of challenge or linguistic complexity",
+    "example_sentence": "Filter articles by CEFR difficulty from A2 to C1."
+  },
+  "paragraph": {
+    "word": "paragraph",
+    "phonetic": "/ˈper.ə.ɡræf/",
+    "part_of_speech": "n.",
+    "meaning_zh": "段落",
+    "meaning_en": "a distinct section of writing dealing with a particular point",
+    "example_sentence": "LexiRead restores both paragraph index and scroll offset on reopen."
+  },
+  "modern": {
+    "word": "modern",
+    "phonetic": "/ˈmɑː.dɚn/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "现代的",
+    "meaning_en": "relating to the present or recent times",
+    "example_sentence": "Modern smartphones carry remarkably fast local storage."
+  },
+  "feature": {
+    "word": "feature",
+    "phonetic": "/ˈfiː.tʃɚ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "功能；特色",
+    "meaning_en": "a distinctive attribute or capability of a product",
+    "example_sentence": "Offline-first persistence is the defining feature of LexiRead."
+  },
+  "quality": {
+    "word": "quality",
+    "phonetic": "/ˈkwɑː.lə.ti/",
+    "part_of_speech": "n.",
+    "meaning_zh": "品质；质量",
+    "meaning_en": "the standard of excellence measured against other things of a similar kind",
+    "example_sentence": "Animation quality determines how calm and trustworthy an app feels."
+  },
+  "attention": {
+    "word": "attention",
+    "phonetic": "/əˈten.ʃən/",
+    "part_of_speech": "n.",
+    "meaning_zh": "注意力；专注",
+    "meaning_en": "focused mental engagement directed toward something specific",
+    "example_sentence": "Thoughtful interfaces respect the reader’s attention."
+  },
+  "experience": {
+    "word": "experience",
+    "phonetic": "/ɪkˈspɪr.i.əns/",
+    "part_of_speech": "n.",
+    "meaning_zh": "体验；经验",
+    "meaning_en": "practical contact with and observation of an interface or event",
+    "example_sentence": "Smooth typography makes long-form English reading a pleasant experience."
+  },
+  "strategy": {
+    "word": "strategy",
+    "phonetic": "/ˈstræt.ə.dʒi/",
+    "part_of_speech": "n.",
+    "meaning_zh": "策略；战略",
+    "meaning_en": "a plan of action designed to achieve a long-term goal",
+    "example_sentence": "Clear analytics guide editorial and product strategy."
+  },
+  "network": {
+    "word": "network",
+    "phonetic": "/ˈnet.wɝːk/",
+    "part_of_speech": "n.",
+    "meaning_zh": "网络",
+    "meaning_en": "an interconnected system of nodes, servers, or wireless links",
+    "example_sentence": "Local queues isolate UI actions from unstable mobile networks."
+  },
+  "privacy": {
+    "word": "privacy",
+    "phonetic": "/ˈpraɪ.və.si/",
+    "part_of_speech": "n.",
+    "meaning_zh": "隐私",
+    "meaning_en": "the state of keeping personal data protected from external observation",
+    "example_sentence": "On-device processing protects learner privacy by default."
+  },
+  "reliable": {
+    "word": "reliable",
+    "phonetic": "/rɪˈlaɪ.ə.bəl/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "可靠的；稳定的",
+    "meaning_en": "consistently good in quality or performance; able to be trusted",
+    "example_sentence": "SQLite WAL mode makes local writes fast and reliable."
+  },
+  "sustainable": {
+    "word": "sustainable",
+    "phonetic": "/səˈsteɪ.nə.bəl/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "可持续的",
+    "meaning_en": "able to be maintained at a steady level over the long term",
+    "example_sentence": "Fifteen minutes nightly is a sustainable language habit."
+  },
+  "curiosity": {
+    "word": "curiosity",
+    "phonetic": "/ˌkjʊr.iˈɑː.sə.ti/",
+    "part_of_speech": "n.",
+    "meaning_zh": "好奇心",
+    "meaning_en": "a strong desire to know or learn something new",
+    "example_sentence": "Reading widely across tech, culture, and daily life feeds curiosity."
+  },
+  "perspective": {
+    "word": "perspective",
+    "phonetic": "/pɚˈspek.tɪv/",
+    "part_of_speech": "n.",
+    "meaning_zh": "视角；观点",
+    "meaning_en": "a particular attitude toward or way of regarding something",
+    "example_sentence": "Translated essays open windows onto unfamiliar perspectives."
+  },
+  "balance": {
+    "word": "balance",
+    "phonetic": "/ˈbæl.əns/",
+    "part_of_speech": "n./v.",
+    "meaning_zh": "平衡；权衡",
+    "meaning_en": "an even distribution of weight, effort, or competing priorities",
+    "example_sentence": "Great products balance speed, clarity, and visual delight."
+  },
+  "evidence": {
+    "word": "evidence",
+    "phonetic": "/ˈev.ə.dəns/",
+    "part_of_speech": "n.",
+    "meaning_zh": "证据；数据支撑",
+    "meaning_en": "factual information indicating whether a belief or claim is valid",
+    "example_sentence": "Frame timing metrics provide objective evidence of smooth rendering."
+  },
+  "habit": {
+    "word": "habit",
+    "phonetic": "/ˈhæb.ɪt/",
+    "part_of_speech": "n.",
+    "meaning_zh": "习惯",
+    "meaning_en": "a settled or regular tendency practiced almost automatically",
+    "example_sentence": "Low friction turns daily English reading into an automatic habit."
+  },
+  "insight": {
+    "word": "insight",
+    "phonetic": "/ˈɪn.saɪt/",
+    "part_of_speech": "n.",
+    "meaning_zh": "洞察；深刻理解",
+    "meaning_en": "an accurate and deep intuitive or data-backed understanding",
+    "example_sentence": "The Insights tab turns raw reading logs into personal learning feedback."
+  },
+  "clarity": {
+    "word": "clarity",
+    "phonetic": "/ˈkler.ə.ti/",
+    "part_of_speech": "n.",
+    "meaning_zh": "清晰度；明朗",
+    "meaning_en": "the quality of being coherent, intelligible, and visually clean",
+    "example_sentence": "Generous line height improves reading clarity on small screens."
+  },
+  "software": {
+    "word": "software",
+    "phonetic": "/ˈsɔːft.wer/",
+    "part_of_speech": "n.",
+    "meaning_zh": "软件；程序",
+    "meaning_en": "programs and operating information used by a device",
+    "example_sentence": "Local-first software responds instantaneously without spinners."
+  },
+  "mobile": {
+    "word": "mobile",
+    "phonetic": "/ˈmoʊ.bəl/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "移动端的；可移动的",
+    "meaning_en": "designed for portable phones and tablets",
+    "example_sentence": "Mobile interfaces feel calm when gestures match thumb velocity."
+  },
+  "engineering": {
+    "word": "engineering",
+    "phonetic": "/ˌen.dʒəˈnɪr.ɪŋ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "工程；工程化实践",
+    "meaning_en": "the disciplined design and construction of reliable systems",
+    "example_sentence": "Offline-first engineering requires idempotent local writes."
+  },
+  "product": {
+    "word": "product",
+    "phonetic": "/ˈprɑː.dʌkt/",
+    "part_of_speech": "n.",
+    "meaning_zh": "产品",
+    "meaning_en": "an application or service built to solve user needs",
+    "example_sentence": "Strong retention funnels reveal real product value."
+  },
+  "physical": {
+    "word": "physical",
+    "phonetic": "/ˈfɪz.ə.kəl/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "物理的；实体的",
+    "meaning_en": "relating to tangible matter, motion, or real-world sensation",
+    "example_sentence": "Spring animations mimic real physical momentum."
+  },
+  "swiftly": {
+    "word": "swiftly",
+    "phonetic": "/ˈswɪft.li/",
+    "part_of_speech": "adv.",
+    "meaning_zh": "迅速地；利落地",
+    "meaning_en": "at high speed; quickly and smoothly",
+    "example_sentence": "A brisk swipe completes swiftly without feeling abrupt."
+  },
+  "quiet": {
+    "word": "quiet",
+    "phonetic": "/ˈkwaɪ.ət/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "安静的；克制的",
+    "meaning_en": "making little noise; calm and free from distraction",
+    "example_sentence": "Quiet public spaces let city residents slow down."
+  },
+  "quietly": {
+    "word": "quietly",
+    "phonetic": "/ˈkwaɪ.ət.li/",
+    "part_of_speech": "adv.",
+    "meaning_zh": "悄然地；静静地",
+    "meaning_en": "in a calm, unobtrusive manner without drawing noise",
+    "example_sentence": "Queued changes sync quietly in the background."
+  },
+  "reading": {
+    "word": "reading",
+    "phonetic": "/ˈriː.dɪŋ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "阅读；读数",
+    "meaning_en": "the process of interpreting written language for pleasure or study",
+    "example_sentence": "Evening reading becomes effortless with warm sepia themes."
+  },
+  "morning": {
+    "word": "morning",
+    "phonetic": "/ˈmɔːr.nɪŋ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "早晨；上午",
+    "meaning_en": "the early part of the day from sunrise to noon",
+    "example_sentence": "Ten minutes of morning daylight resets your internal clock."
+  },
+  "afternoon": {
+    "word": "afternoon",
+    "phonetic": "/ˌæf.tɚˈnuːn/",
+    "part_of_speech": "n.",
+    "meaning_zh": "下午；午后",
+    "meaning_en": "the time from noon until evening",
+    "example_sentence": "Short naps rescue an afternoon slump without hurting sleep."
+  },
+  "evening": {
+    "word": "evening",
+    "phonetic": "/ˈiːv.nɪŋ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "傍晚；晚上",
+    "meaning_en": "the period at the end of the day before bedtime",
+    "example_sentence": "Protect fifteen quiet minutes for evening reading."
+  },
+  "local": {
+    "word": "local",
+    "phonetic": "/ˈloʊ.kəl/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "本地的；当地的",
+    "meaning_en": "stored on the user device or belonging to a neighborhood",
+    "example_sentence": "Local SQLite storage ensures instant startup offline."
+  },
+  "instant": {
+    "word": "instant",
+    "phonetic": "/ˈɪn.stənt/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "即时的；瞬间的",
+    "meaning_en": "happening immediately with no perceptible delay",
+    "example_sentence": "Local writes make bookmarking feel instant."
+  },
+  "device": {
+    "word": "device",
+    "phonetic": "/dɪˈvaɪs/",
+    "part_of_speech": "n.",
+    "meaning_zh": "设备；终端",
+    "meaning_en": "a smartphone, tablet, or electronic instrument",
+    "example_sentence": "Every analytics event carries a stable device identifier."
+  },
+  "server": {
+    "word": "server",
+    "phonetic": "/ˈsɝː.vɚ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "服务器；服务端",
+    "meaning_en": "a backend service that stores and synchronizes shared data",
+    "example_sentence": "The optional Node server verifies real push/pull sync."
+  },
+  "memory": {
+    "word": "memory",
+    "phonetic": "/ˈmem.ɚ.i/",
+    "part_of_speech": "n.",
+    "meaning_zh": "内存；记忆",
+    "meaning_en": "working RAM on a device, or the faculty of remembering",
+    "example_sentence": "Lazy list builders keep memory footprint low on long feeds."
+  },
+  "battery": {
+    "word": "battery",
+    "phonetic": "/ˈbæt.ɚ.i/",
+    "part_of_speech": "n.",
+    "meaning_zh": "电池",
+    "meaning_en": "a rechargeable cell powering portable devices",
+    "example_sentence": "Batched uploads protect mobile battery life."
+  },
+  "energy": {
+    "word": "energy",
+    "phonetic": "/ˈen.ɚ.dʒi/",
+    "part_of_speech": "n.",
+    "meaning_zh": "能量；精力",
+    "meaning_en": "power derived from physics or human vitality",
+    "example_sentence": "Solid-state cells pack higher energy density safely."
+  },
+  "security": {
+    "word": "security",
+    "phonetic": "/səˈkjʊr.ə.ti/",
+    "part_of_speech": "n.",
+    "meaning_zh": "安全；安全性",
+    "meaning_en": "protection of credentials and data against unauthorized access",
+    "example_sentence": "Passkeys improve both daily convenience and account security."
+  },
+  "design": {
+    "word": "design",
+    "phonetic": "/dɪˈzaɪn/",
+    "part_of_speech": "n./v.",
+    "meaning_zh": "设计",
+    "meaning_en": "intentional visual and architectural planning of a system",
+    "example_sentence": "Typography design shapes reading comfort across long essays."
+  },
+  "motion": {
+    "word": "motion",
+    "phonetic": "/ˈmoʊ.ʃən/",
+    "part_of_speech": "n.",
+    "meaning_zh": "动效；运动",
+    "meaning_en": "the physical movement of UI elements across frames",
+    "example_sentence": "Restrained motion guides spatial comprehension cleanly."
+  },
+  "smooth": {
+    "word": "smooth",
+    "phonetic": "/smuːð/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "流畅的；顺滑的",
+    "meaning_en": "moving evenly at high frame rates without visible stutter",
+    "example_sentence": "Impeller keeps hero transitions smooth at 120Hz."
+  },
+  "shadow": {
+    "word": "shadow",
+    "phonetic": "/ˈʃæd.oʊ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "阴影；投影",
+    "meaning_en": "a soft darkened area creating elevation and depth",
+    "example_sentence": "Uncached drop shadows can slow frame rasterization."
+  },
+  "screen": {
+    "word": "screen",
+    "phonetic": "/skriːn/",
+    "part_of_speech": "n.",
+    "meaning_zh": "屏幕；页面",
+    "meaning_en": "the display surface of a phone or a distinct app view",
+    "example_sentence": "Warm sepia mode eases eye strain on glowing screens."
+  },
+  "scroll": {
+    "word": "scroll",
+    "phonetic": "/skroʊl/",
+    "part_of_speech": "v./n.",
+    "meaning_zh": "滚动；滑动浏览",
+    "meaning_en": "move text or lists smoothly up and down across a viewport",
+    "example_sentence": "Scroll depth is persisted locally so you never lose your spot."
+  },
+  "article": {
+    "word": "article",
+    "phonetic": "/ˈɑːr.t̬ɪ.kəl/",
+    "part_of_speech": "n.",
+    "meaning_zh": "文章",
+    "meaning_en": "a self-contained piece of writing on a topic",
+    "example_sentence": "Filter twenty-four English articles by category and level."
+  },
+  "reader": {
+    "word": "reader",
+    "phonetic": "/ˈriː.dɚ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "读者；阅读器",
+    "meaning_en": "a person who reads, or the interface designed for reading",
+    "example_sentence": "The reader adapts font size, line height, and theme smoothly."
+  },
+  "author": {
+    "word": "author",
+    "phonetic": "/ˈɔː.θɚ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "作者",
+    "meaning_en": "the writer of an article, essay, or book",
+    "example_sentence": "Each article card displays its author and estimated reading time."
+  },
+  "culture": {
+    "word": "culture",
+    "phonetic": "/ˈkʌl.tʃɚ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "文化",
+    "meaning_en": "the arts, customs, architecture, and shared habits of society",
+    "example_sentence": "Culture essays explore bookstores, cinema, and city life."
+  },
+  "business": {
+    "word": "business",
+    "phonetic": "/ˈbɪz.nəs/",
+    "part_of_speech": "n.",
+    "meaning_zh": "商业；企业经营",
+    "meaning_en": "commercial enterprise, strategy, and economic operations",
+    "example_sentence": "Business pieces examine unit economics and supply chains."
+  },
+  "market": {
+    "word": "market",
+    "phonetic": "/ˈmɑːr.kət/",
+    "part_of_speech": "n.",
+    "meaning_zh": "市场；行情",
+    "meaning_en": "an economic arena where goods, services, or capital trade",
+    "example_sentence": "Micro-brands win crowded markets through narrow focus."
+  },
+  "revenue": {
+    "word": "revenue",
+    "phonetic": "/ˈrev.ə.nuː/",
+    "part_of_speech": "n.",
+    "meaning_zh": "营收；收入",
+    "meaning_en": "total income generated from customers and subscriptions",
+    "example_sentence": "Durable revenue stems from real habit rather than forgotten renewals."
+  },
+  "customer": {
+    "word": "customer",
+    "phonetic": "/ˈkʌs.tə.mɚ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "客户；消费者",
+    "meaning_en": "a person who buys or uses a product or service",
+    "example_sentence": "Listening directly to customers accelerates iteration."
+  },
+  "growth": {
+    "word": "growth",
+    "phonetic": "/ɡroʊθ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "增长；成长",
+    "meaning_en": "steady expansion in capability, vocabulary, or business scale",
+    "example_sentence": "Track weekly vocabulary growth inside the Insights dashboard."
+  },
+  "metric": {
+    "word": "metric",
+    "phonetic": "/ˈmet.rɪk/",
+    "part_of_speech": "n.",
+    "meaning_zh": "指标；度量标准",
+    "meaning_en": "a quantifiable measure used to evaluate product performance",
+    "example_sentence": "Completion rate is a more honest metric than raw page views."
+  },
+  "signal": {
+    "word": "signal",
+    "phonetic": "/ˈsɪɡ.nəl/",
+    "part_of_speech": "n./v.",
+    "meaning_zh": "信号；发出信号",
+    "meaning_en": "an indicator conveying meaningful state or biological timing",
+    "example_sentence": "Morning light signals your brain that the day has begun."
+  },
+  "choice": {
+    "word": "choice",
+    "phonetic": "/tʃɔɪs/",
+    "part_of_speech": "n.",
+    "meaning_zh": "选择",
+    "meaning_en": "an act of deciding between multiple options",
+    "example_sentence": "Curated shelves reduce fatigue from endless algorithmic choice."
+  },
+  "coffee": {
+    "word": "coffee",
+    "phonetic": "/ˈkɔː.fi/",
+    "part_of_speech": "n.",
+    "meaning_zh": "咖啡",
+    "meaning_en": "a roasted-bean beverage central to neighborhood cafe culture",
+    "example_sentence": "Independent coffee shops balance bean costs with community warmth."
+  },
+  "garden": {
+    "word": "garden",
+    "phonetic": "/ˈɡɑːr.dən/",
+    "part_of_speech": "n.",
+    "meaning_zh": "花园；庭院",
+    "meaning_en": "a cultivated green space offering calm in busy cities",
+    "example_sentence": "Pocket courtyard gardens soften harsh metropolitan noise."
+  },
+  "library": {
+    "word": "library",
+    "phonetic": "/ˈlaɪ.brer.i/",
+    "part_of_speech": "n.",
+    "meaning_zh": "图书馆；代码库",
+    "meaning_en": "a public building housing books, or a reusable software package",
+    "example_sentence": "Public libraries remain free sanctuaries for quiet reading."
+  },
+  "window": {
+    "word": "window",
+    "phonetic": "/ˈwɪn.doʊ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "窗户；时间窗口",
+    "meaning_en": "an opening admitting daylight, or a bounded interval of time",
+    "example_sentence": "Rain streaking down a train window anchors slow cinema."
+  },
+  "camera": {
+    "word": "camera",
+    "phonetic": "/ˈkæm.ɚ.ə/",
+    "part_of_speech": "n.",
+    "meaning_zh": "相机",
+    "meaning_en": "an optical device capturing still photographs or film",
+    "example_sentence": "Mechanical film cameras reward patient visual observation."
+  },
+  "poetry": {
+    "word": "poetry",
+    "phonetic": "/ˈpoʊ.ə.tri/",
+    "part_of_speech": "n.",
+    "meaning_zh": "诗歌；诗意",
+    "meaning_en": "literary work emphasizing rhythm, sound, and concentrated imagery",
+    "example_sentence": "Translating poetry demands balancing fidelity and musical pulse."
+  },
+  "cinema": {
+    "word": "cinema",
+    "phonetic": "/ˈsɪn.ə.mə/",
+    "part_of_speech": "n.",
+    "meaning_zh": "电影；电影艺术",
+    "meaning_en": "the art and craft of filmmaking and theater projection",
+    "example_sentence": "Slow cinema invites viewers to notice passing time again."
+  },
+  "silence": {
+    "word": "silence",
+    "phonetic": "/ˈsaɪ.ləns/",
+    "part_of_speech": "n.",
+    "meaning_zh": "安静；沉默",
+    "meaning_en": "complete absence of noise; calm attentive stillness",
+    "example_sentence": "Attentive silence lets speakers discover what they truly think."
+  },
+  "rhythm": {
+    "word": "rhythm",
+    "phonetic": "/ˈrɪð.əm/",
+    "part_of_speech": "n.",
+    "meaning_zh": "节律；节奏",
+    "meaning_en": "a strong, regular repeated pattern of movement, sound, or biology",
+    "example_sentence": "Light and meal timing align your daily circadian rhythm."
+  },
+  "focus": {
+    "word": "focus",
+    "phonetic": "/ˈfoʊ.kəs/",
+    "part_of_speech": "n./v.",
+    "meaning_zh": "专注；聚焦",
+    "meaning_en": "centered attention directed at a single meaningful task",
+    "example_sentence": "Clearing visual clutter restores focus during deep work."
+  },
+  "clutter": {
+    "word": "clutter",
+    "phonetic": "/ˈklʌt.ɚ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "杂乱；视觉干扰",
+    "meaning_en": "a crowded collection of untidy objects or unnecessary UI elements",
+    "example_sentence": "Good motion design eliminates clutter rather than adding flash."
+  },
+  "listen": {
+    "word": "listen",
+    "phonetic": "/ˈlɪs.ən/",
+    "part_of_speech": "v.",
+    "meaning_zh": "倾听；聆听",
+    "meaning_en": "give active, unhurried attention to sound or another speaker",
+    "example_sentence": "Generous people listen to understand instead of waiting to reply."
+  },
+  "trust": {
+    "word": "trust",
+    "phonetic": "/trʌst/",
+    "part_of_speech": "n./v.",
+    "meaning_zh": "信任；信赖",
+    "meaning_en": "firm belief in the reliability and honesty of a person or tool",
+    "example_sentence": "Instant offline persistence earns lasting user trust."
+  },
+  "future": {
+    "word": "future",
+    "phonetic": "/ˈfjuː.tʃɚ/",
+    "part_of_speech": "n./adj.",
+    "meaning_zh": "未来；未来的",
+    "meaning_en": "time yet to come",
+    "example_sentence": "Hybrid local-plus-cloud models shape the future of mobile apps."
+  },
+  "subtle": {
+    "word": "subtle",
+    "phonetic": "/ˈsʌt̬.əl/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "微妙的；细腻克制的",
+    "meaning_en": "delicate, understated, and precise rather than loud",
+    "example_sentence": "Subtle haptic feedback confirms long-press word selection."
+  },
+  "gentle": {
+    "word": "gentle",
+    "phonetic": "/ˈdʒen.təl/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "轻柔的；温和的",
+    "meaning_en": "mild, soft, and free from harshness",
+    "example_sentence": "Gentle spring damping feels natural when canceling a swipe."
+  },
+  "steady": {
+    "word": "steady",
+    "phonetic": "/ˈsted.i/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "稳定的；持续的",
+    "meaning_en": "firmly balanced and consistent without erratic swings",
+    "example_sentence": "Steady daily practice builds lasting English fluency."
+  },
+  "simple": {
+    "word": "simple",
+    "phonetic": "/ˈsɪm.pəl/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "简洁的；简单的",
+    "meaning_en": "clear, direct, and free from unnecessary complexity",
+    "example_sentence": "Simple pantry staples make calm weeknight dinners easy."
+  },
+  "natural": {
+    "word": "natural",
+    "phonetic": "/ˈnætʃ.ɚ.əl/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "自然的；天生的",
+    "meaning_en": "organic, unforced, and aligned with physical intuition",
+    "example_sentence": "Natural daylight resets sleep rhythm faster than espresso."
+  },
+  "digital": {
+    "word": "digital",
+    "phonetic": "/ˈdɪdʒ.ə.təl/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "数字的；电子的",
+    "meaning_en": "stored or transmitted electronically as data",
+    "example_sentence": "Digital visibility helps supply chains anticipate shortages."
+  },
+  "human": {
+    "word": "human",
+    "phonetic": "/ˈhjuː.mən/",
+    "part_of_speech": "adj./n.",
+    "meaning_zh": "人类的；有人情味的",
+    "meaning_en": "relating to people, warmth, and empathy",
+    "example_sentence": "Human bookshop recommendations spark unexpected discoveries."
+  },
+  "story": {
+    "word": "story",
+    "phonetic": "/ˈstɔːr.i/",
+    "part_of_speech": "n.",
+    "meaning_zh": "故事；叙述",
+    "meaning_en": "an account of real or imagined events told to engage readers",
+    "example_sentence": "Every street snack carries a story of trade and family memory."
+  },
+  "bridge": {
+    "word": "bridge",
+    "phonetic": "/brɪdʒ/",
+    "part_of_speech": "n./v.",
+    "meaning_zh": "桥梁；连接弥合",
+    "meaning_en": "a structure or link connecting two distinct sides",
+    "example_sentence": "Leading indicators bridge daily code changes and retention."
+  },
+  "spring": {
+    "word": "spring",
+    "phonetic": "/sprɪŋ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "弹簧物理模型；春天",
+    "meaning_en": "an elastic physical simulation governing damped bounce motion",
+    "example_sentence": "A damped spring returns the page smoothly when swipe is canceled."
+  },
+  "anchor": {
+    "word": "anchor",
+    "phonetic": "/ˈæŋ.kɚ/",
+    "part_of_speech": "n./v.",
+    "meaning_zh": "锚点；稳固依托",
+    "meaning_en": "a fixed reference point that provides stability and orientation",
+    "example_sentence": "Paragraph indices anchor reading position even after font changes."
+  },
+  "budget": {
+    "word": "budget",
+    "phonetic": "/ˈbʌdʒ.ɪt/",
+    "part_of_speech": "n.",
+    "meaning_zh": "预算（帧时间/电量预算）",
+    "meaning_en": "a finite allocation of time, battery, or financial resources",
+    "example_sentence": "A 120Hz display gives each frame an eight-millisecond budget."
+  },
+  "supply": {
+    "word": "supply",
+    "phonetic": "/səˈplaɪ/",
+    "part_of_speech": "n./v.",
+    "meaning_zh": "供应；补给",
+    "meaning_en": "the stock and logistics network delivering needed components",
+    "example_sentence": "Regional suppliers strengthen modern supply chains."
+  },
+  "demand": {
+    "word": "demand",
+    "phonetic": "/dɪˈmænd/",
+    "part_of_speech": "n./v.",
+    "meaning_zh": "需求；要求",
+    "meaning_en": "customer desire for goods, or the level of resource required",
+    "example_sentence": "On-device AI models demand careful battery scheduling."
+  },
+  "profit": {
+    "word": "profit",
+    "phonetic": "/ˈprɑː.fɪt/",
+    "part_of_speech": "n.",
+    "meaning_zh": "利润；盈利",
+    "meaning_en": "financial gain remaining after subtracting operating costs",
+    "example_sentence": "Cutting pastry waste protects a small cafe’s monthly profit."
+  },
+  "loyal": {
+    "word": "loyal",
+    "phonetic": "/ˈlɔɪ.əl/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "忠实的；忠诚的",
+    "meaning_en": "giving firm and steady support over time",
+    "example_sentence": "Neighborhood regulars form a cafe’s most loyal community."
+  },
+  "effort": {
+    "word": "effort",
+    "phonetic": "/ˈef.ɚt/",
+    "part_of_speech": "n.",
+    "meaning_zh": "努力；投入",
+    "meaning_en": "conscious physical or mental exertion toward a goal",
+    "example_sentence": "Small consistent effort compounds faster than sporadic marathons."
+  },
+  "honest": {
+    "word": "honest",
+    "phonetic": "/ˈɑː.nɪst/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "诚实的；客观真实的",
+    "meaning_en": "truthful, unbiased, and grounded in reality",
+    "example_sentence": "Strict exposure criteria yield honest click-through funnels."
+  },
+  "calm": {
+    "word": "calm",
+    "phonetic": "/kɑːm/",
+    "part_of_speech": "adj./n.",
+    "meaning_zh": "平静；从容",
+    "meaning_en": "free from agitation, visual noise, or frantic rushing",
+    "example_sentence": "Editorial typography brings calm to daily mobile reading."
+  },
+  "clear": {
+    "word": "clear",
+    "phonetic": "/klɪr/",
+    "part_of_speech": "adj./v.",
+    "meaning_zh": "清晰的；清理",
+    "meaning_en": "easy to understand, transparent, or free from obstruction",
+    "example_sentence": "Clear code structure makes technical interviews enjoyable."
+  },
+  "bright": {
+    "word": "bright",
+    "phonetic": "/braɪt/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "明亮的；清晰的",
+    "meaning_en": "giving out abundant light or vivid clarity",
+    "example_sentence": "Outdoor morning light is far brighter than indoor lamps."
+  },
+  "warm": {
+    "word": "warm",
+    "phonetic": "/wɔːrm/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "温暖的；暖色调的",
+    "meaning_en": "comfortably inviting in tone, color, or hospitality",
+    "example_sentence": "Sepia mode uses a warm paper background for night reading."
+  },
+  "fresh": {
+    "word": "fresh",
+    "phonetic": "/freʃ/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "新鲜的；焕然一新的",
+    "meaning_en": "newly made, crisp, and revitalizing",
+    "example_sentence": "Pull down to refresh and trigger background sync."
+  },
+  "smart": {
+    "word": "smart",
+    "phonetic": "/smɑːrt/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "聪明的；巧妙的",
+    "meaning_en": "showing quick intelligence and thoughtful judgment",
+    "example_sentence": "Smart defaults let users run the app cleanly offline."
+  },
+  "sharp": {
+    "word": "sharp",
+    "phonetic": "/ʃɑːrp/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "锐利的；敏锐的",
+    "meaning_en": "clear in focus, distinct, and analytically precise",
+    "example_sentence": "Sharp hypotheses guide effective product experiments."
+  },
+  "rare": {
+    "word": "rare",
+    "phonetic": "/rer/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "稀缺的；难得的",
+    "meaning_en": "uncommon and therefore deeply valuable",
+    "example_sentence": "Undivided attention has become rare in a notification-heavy world."
+  },
+  "brief": {
+    "word": "brief",
+    "phonetic": "/briːf/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "简短的；片刻的",
+    "meaning_en": "lasting only a short duration",
+    "example_sentence": "A brief ten-minute walk refreshes afternoon clarity."
+  },
+  "crisp": {
+    "word": "crisp",
+    "phonetic": "/krɪsp/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "利落的；清晰的",
+    "meaning_en": "clean, sharp, and immediately responsive",
+    "example_sentence": "High frame rates make scrolling feel crisp and anchored."
+  },
+  "dense": {
+    "word": "dense",
+    "phonetic": "/dens/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "致密的；信息密集的",
+    "meaning_en": "closely compacted in substance or conceptual weight",
+    "example_sentence": "Short essays feel friendlier than dense textbooks at night."
+  },
+  "vital": {
+    "word": "vital",
+    "phonetic": "/ˈvaɪ.t̬əl/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "至关重要的；不可或缺的",
+    "meaning_en": "absolutely necessary for health, resilience, or continuity",
+    "example_sentence": "Dual sourcing acts as vital insurance against disruptions."
+  },
+  "core": {
+    "word": "core",
+    "phonetic": "/kɔːr/",
+    "part_of_speech": "n./adj.",
+    "meaning_zh": "核心的；关键部分",
+    "meaning_en": "the central, most essential part of a system",
+    "example_sentence": "Core offline workflows run cleanly even in airplane mode."
+  },
+  "edge": {
+    "word": "edge",
+    "phonetic": "/edʒ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "边缘；端侧（边缘计算）",
+    "meaning_en": "the boundary of a screen or client-side local hardware",
+    "example_sentence": "Swipe smoothly from the left edge to return to the article list."
+  },
+  "flow": {
+    "word": "flow",
+    "phonetic": "/floʊ/",
+    "part_of_speech": "n./v.",
+    "meaning_zh": "心流；流转链路",
+    "meaning_en": "uninterrupted momentum in reading, data, or interaction",
+    "example_sentence": "Instant word lookup preserves reading flow without switching apps."
+  },
+  "pulse": {
+    "word": "pulse",
+    "phonetic": "/pʌls/",
+    "part_of_speech": "n.",
+    "meaning_zh": "脉搏；脉冲动效",
+    "meaning_en": "a rhythmic beat or expanding visual highlight ring",
+    "example_sentence": "Jumping back from vocabulary triggers a gentle highlight pulse."
+  },
+  "craft": {
+    "word": "craft",
+    "phonetic": "/kræft/",
+    "part_of_speech": "n.",
+    "meaning_zh": "工艺；匠心手艺",
+    "meaning_en": "skillful artistry applied to engineering, cooking, or design",
+    "example_sentence": "Motion craft shows in subtle springs rather than loud banners."
+  },
+  "frame": {
+    "word": "frame",
+    "phonetic": "/freɪm/",
+    "part_of_speech": "n.",
+    "meaning_zh": "帧（渲染帧）；画面",
+    "meaning_en": "a single rendered image displayed on screen per refresh cycle",
+    "example_sentence": "Stay within the frame budget to prevent dropped frames."
+  },
+  "layer": {
+    "word": "layer",
+    "phonetic": "/ˈleɪ.ɚ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "图层；架构分层",
+    "meaning_en": "a distinct architectural or GPU compositing plane",
+    "example_sentence": "Isolating animated widgets on a RepaintBoundary speeds compositing."
+  },
+  "scale": {
+    "word": "scale",
+    "phonetic": "/skeɪl/",
+    "part_of_speech": "n./v.",
+    "meaning_zh": "规模；缩放比例",
+    "meaning_en": "relative size, or the ability of a system to grow cleanly",
+    "example_sentence": "Bookmark buttons animate scale with a subtle elastic bounce."
+  },
+  "speed": {
+    "word": "speed",
+    "phonetic": "/spiːd/",
+    "part_of_speech": "n.",
+    "meaning_zh": "速度",
+    "meaning_en": "rate of movement or execution",
+    "example_sentence": "Offline-first reads deliver instant speed regardless of signal."
+  },
+  "range": {
+    "word": "range",
+    "phonetic": "/reɪndʒ/",
+    "part_of_speech": "n.",
+    "meaning_zh": "范围；续航里程",
+    "meaning_en": "the span between lower and upper bounds",
+    "example_sentence": "Articles span a difficulty range from A2 to C1."
+  },
+  "shift": {
+    "word": "shift",
+    "phonetic": "/ʃɪft/",
+    "part_of_speech": "n./v.",
+    "meaning_zh": "转变；偏移",
+    "meaning_en": "a meaningful change in direction, rhythm, or architecture",
+    "example_sentence": "Meal timing helps shift biological clocks across time zones."
+  },
+  "spark": {
+    "word": "spark",
+    "phonetic": "/spɑːrk/",
+    "part_of_speech": "v./n.",
+    "meaning_zh": "激发；火花",
+    "meaning_en": "ignite sudden curiosity, insight, or delight",
+    "example_sentence": "Unexpected shelf pairings spark joyful reading serendipity."
+  },
+  "voice": {
+    "word": "voice",
+    "phonetic": "/vɔɪs/",
+    "part_of_speech": "n.",
+    "meaning_zh": "声音；文风语调",
+    "meaning_en": "the distinctive tone and expression of a writer",
+    "example_sentence": "Good translation preserves the original poet’s distinctive voice."
+  },
+  "weight": {
+    "word": "weight",
+    "phonetic": "/weɪt/",
+    "part_of_speech": "n.",
+    "meaning_zh": "重量；权重分量",
+    "meaning_en": "physical heaviness or relative analytical importance",
+    "example_sentence": "Animation quality carries thirty percent weight in this review."
+  },
+  "without": {
+    "word": "without",
+    "phonetic": "/wɪˈðaʊt/",
+    "part_of_speech": "prep.",
+    "meaning_zh": "没有；无需",
+    "meaning_en": "in the absence of something",
+    "example_sentence": "Read and save vocabulary completely without internet access."
+  },
+  "instead": {
+    "word": "instead",
+    "phonetic": "/ɪnˈsted/",
+    "part_of_speech": "adv.",
+    "meaning_zh": "取而代之；而非",
+    "meaning_en": "as an alternative or substitute",
+    "example_sentence": "Write locally first instead of blocking on remote network calls."
+  },
+  "through": {
+    "word": "through",
+    "phonetic": "/θruː/",
+    "part_of_speech": "prep.",
+    "meaning_zh": "通过；穿过",
+    "meaning_en": "moving in one side and out the other, or by means of",
+    "example_sentence": "Walk through the offline pipeline from tap to SQLite flush."
+  },
+  "across": {
+    "word": "across",
+    "phonetic": "/əˈkrɔːs/",
+    "part_of_speech": "prep.",
+    "meaning_zh": "跨越；遍及",
+    "meaning_en": "from one side to another across regions or platforms",
+    "example_sentence": "Flutter renders consistently across iOS and Android devices."
+  },
+  "single": {
+    "word": "single",
+    "phonetic": "/ˈsɪŋ.ɡəl/",
+    "part_of_speech": "adj.",
+    "meaning_zh": "单个的；单一的",
+    "meaning_en": "only one; individual and focused",
+    "example_sentence": "One single tap restores your exact saved reading paragraph."
+  },
+  "during": {
+    "word": "during",
+    "phonetic": "/ˈdʊr.ɪŋ/",
+    "part_of_speech": "prep.",
+    "meaning_zh": "在……期间",
+    "meaning_en": "throughout the course or duration of an event",
+    "example_sentence": "Reading duration only ticks during active foreground visibility."
+  },
+  "people": {
+    "word": "people",
+    "phonetic": "/ˈpiː.pəl/",
+    "part_of_speech": "n.",
+    "meaning_zh": "人们；大众",
+    "meaning_en": "human beings in general or members of a community",
+    "example_sentence": "Great interfaces respect how people actually hold their phones."
+  },
+  "street": {
+    "word": "street",
+    "phonetic": "/striːt/",
+    "part_of_speech": "n.",
+    "meaning_zh": "街道",
+    "meaning_en": "a public road in a city lined with shops and cafes",
+    "example_sentence": "Street food preserves centuries of living urban history."
+  },
+  "minute": {
+    "word": "minute",
+    "phonetic": "/ˈmɪn.ɪt/",
+    "part_of_speech": "n.",
+    "meaning_zh": "分钟",
+    "meaning_en": "a unit of time equal to sixty seconds",
+    "example_sentence": "Estimated reading time is calculated in minutes per article."
+  },
+  "phone": {
+    "word": "phone",
+    "phonetic": "/foʊn/",
+    "part_of_speech": "n.",
+    "meaning_zh": "手机",
+    "meaning_en": "a portable smartphone device",
+    "example_sentence": "Test the complete offline flow directly on your phone."
+  }
+}
