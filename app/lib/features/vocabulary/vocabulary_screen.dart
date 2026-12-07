@@ -32,6 +32,7 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
     HapticFeedback.lightImpact();
     await Navigator.of(context).push(
       InteractiveHeroPageRoute(
+        useSlideTransition: true,
         builder: (_) => ReaderScreen(
           articleId: entry.articleId,
           source: 'vocab_jump',

@@ -110,6 +110,7 @@ class _ArticleSearchScreenState extends ConsumerState<ArticleSearchScreen> {
     final firstTerm = q.split(RegExp(r'\s+')).firstOrNull;
     await Navigator.of(context).push(
       InteractiveHeroPageRoute(
+        useSlideTransition: true,
         builder: (_) => ReaderScreen(
           articleId: hit.item.article.id,
           initialArticle: hit.item.article,

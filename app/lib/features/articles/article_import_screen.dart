@@ -139,6 +139,7 @@ class _ArticleImportScreenState extends ConsumerState<ArticleImportScreen> {
       );
       Navigator.of(context).pushReplacement(
         InteractiveHeroPageRoute(
+          useSlideTransition: true,
           builder: (_) => ReaderScreen(
             articleId: updatedArticle.id,
             initialArticle: updatedArticle,

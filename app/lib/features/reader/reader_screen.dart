@@ -538,6 +538,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
       InteractiveHeroPageRoute(
+        useSlideTransition: true,
         builder: (_) => ReaderScreen(
           articleId: target.id,
           initialArticle: target,
@@ -733,106 +734,269 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     final palette = LexiPalette.ofMode(prefs.themeMode);
     final article = _article;
 
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 280),
-      curve: Curves.easeOutCubic,
-      color: palette.background,
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: article == null
-            ? Center(child: CircularProgressIndicator(color: palette.accent))
-            : Listener(
-                onPointerDown: (_) =>
-                    _dwellMeter.onUserInteraction(DateTime.now()),
-                child: Stack(
-                  children: [
-                    CustomScrollView(
-                      key: const Key('reader_scroll_view'),
-                      controller: _scrollCtrl,
-                      physics: const BouncingScrollPhysics(),
-                      slivers: [
-                        // Collapsible cover header with Hero #1a
-                        SliverAppBar(
-                          expandedHeight: 248,
-                          pinned: true,
-                          stretch: true,
-                          backgroundColor: palette.background,
-                          foregroundColor: palette.inkPrimary,
-                          leading: Padding(
-                            padding: const EdgeInsets.all(8),
-                            child: _circleIconButton(
-                              key: const Key('reader_back_btn'),
-                              icon: Icons.arrow_back_ios_new_rounded,
-                              onTap: () => Navigator.of(context).pop(),
+    return HeroMode(
+      enabled: widget.source == 'list',
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+        color: palette.background,
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: article == null
+              ? Center(child: CircularProgressIndicator(color: palette.accent))
+              : Listener(
+                  onPointerDown: (_) =>
+                      _dwellMeter.onUserInteraction(DateTime.now()),
+                  child: Stack(
+                    children: [
+                      CustomScrollView(
+                        key: const Key('reader_scroll_view'),
+                        controller: _scrollCtrl,
+                        physics: const BouncingScrollPhysics(),
+                        slivers: [
+                          // Collapsible cover header with Hero #1a
+                          SliverAppBar(
+                            expandedHeight: 248,
+                            pinned: true,
+                            stretch: true,
+                            backgroundColor: palette.background,
+                            foregroundColor: palette.inkPrimary,
+                            leading: Padding(
+                              padding: const EdgeInsets.all(8),
+                              child: _circleIconButton(
+                                key: const Key('reader_back_btn'),
+                                icon: Icons.arrow_back_ios_new_rounded,
+                                onTap: () => Navigator.of(context).pop(),
+                              ),
+                            ),
+                            actions: [
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 8,
+                                ),
+                                child: _circleIconButton(
+                                  key: const Key('reader_ai_btn'),
+                                  icon: Icons.auto_awesome_rounded,
+                                  onTap: () => _openAiSheet(initialTabIndex: 0),
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(6, 8, 0, 8),
+                                child: _circleIconButton(
+                                  key: const Key('reader_typography_btn'),
+                                  icon: Icons.text_fields_rounded,
+                                  onTap: () =>
+                                      ReaderSettingsSheet.show(context),
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(6, 8, 12, 8),
+                                child: _circleIconButton(
+                                  key: const Key('reader_share_btn'),
+                                  icon: Icons.ios_share_rounded,
+                                  onTap: () {
+                                    ShareExcerptSheet.show(
+                                      context,
+                                      article: article,
+                                      palette: palette,
+                                      onShared: (channel, len) {
+                                        ref
+                                            .read(analyticsServiceProvider)
+                                            .track(
+                                              AnalyticsEventName.articleShare,
+                                              {
+                                                'article_id': article.id,
+                                                'share_channel': channel,
+                                                'quote_length': len,
+                                              },
+                                            );
+                                      },
+                                    );
+                                  },
+                                ),
+                              ),
+                            ],
+                            flexibleSpace: FlexibleSpaceBar(
+                              background: Hero(
+                                tag: 'article-cover-${article.id}',
+                                flightShuttleBuilder: articleCoverHeroShuttle,
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    Image.asset(
+                                      article.coverAsset,
+                                      fit: BoxFit.cover,
+                                      cacheWidth: 960,
+                                    ),
+                                    DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        gradient: LinearGradient(
+                                          begin: Alignment.topCenter,
+                                          end: Alignment.bottomCenter,
+                                          colors: [
+                                            Colors.black.withValues(
+                                              alpha: 0.25,
+                                            ),
+                                            Colors.transparent,
+                                            palette.background.withValues(
+                                              alpha: 0.92,
+                                            ),
+                                          ],
+                                          stops: const [0.0, 0.55, 1.0],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
-                          actions: [
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              child: _circleIconButton(
-                                key: const Key('reader_ai_btn'),
-                                icon: Icons.auto_awesome_rounded,
-                                onTap: () => _openAiSheet(initialTabIndex: 0),
-                              ),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(6, 8, 0, 8),
-                              child: _circleIconButton(
-                                key: const Key('reader_typography_btn'),
-                                icon: Icons.text_fields_rounded,
-                                onTap: () => ReaderSettingsSheet.show(context),
-                              ),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(6, 8, 12, 8),
-                              child: _circleIconButton(
-                                key: const Key('reader_share_btn'),
-                                icon: Icons.ios_share_rounded,
-                                onTap: () {
-                                  ShareExcerptSheet.show(
-                                    context,
-                                    article: article,
-                                    palette: palette,
-                                    onShared: (channel, len) {
-                                      ref.read(analyticsServiceProvider).track(
-                                        AnalyticsEventName.articleShare,
-                                        {
-                                          'article_id': article.id,
-                                          'share_channel': channel,
-                                          'quote_length': len,
-                                        },
-                                      );
-                                    },
-                                  );
-                                },
-                              ),
-                            ),
-                          ],
-                          flexibleSpace: FlexibleSpaceBar(
-                            background: Hero(
-                              tag: 'article-cover-${article.id}',
-                              flightShuttleBuilder: articleCoverHeroShuttle,
-                              child: Stack(
-                                fit: StackFit.expand,
+
+                          // Article header & metadata
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(22, 6, 22, 0),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Image.asset(
-                                    article.coverAsset,
-                                    fit: BoxFit.cover,
-                                    cacheWidth: 960,
+                                  Row(
+                                    children: [
+                                      _pill(
+                                        CategoryMeta.byKey(
+                                          article.category,
+                                        ).label,
+                                        CategoryMeta.byKey(
+                                          article.category,
+                                        ).color,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      _pill(
+                                        DifficultyMeta.byCode(
+                                          article.difficulty,
+                                        ).label,
+                                        DifficultyMeta.byCode(
+                                          article.difficulty,
+                                        ).color,
+                                      ),
+                                      const Spacer(),
+                                      Text(
+                                        '${article.estimatedMinutes} min · ${article.wordCount} words',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: palette.inkMuted,
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                  DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      gradient: LinearGradient(
-                                        begin: Alignment.topCenter,
-                                        end: Alignment.bottomCenter,
-                                        colors: [
-                                          Colors.black.withValues(alpha: 0.25),
-                                          Colors.transparent,
-                                          palette.background.withValues(
-                                            alpha: 0.92,
+                                  const SizedBox(height: 14),
+                                  Hero(
+                                    tag: 'article-title-${article.id}',
+                                    flightShuttleBuilder:
+                                        articleTitleHeroShuttle,
+                                    child: Material(
+                                      type: MaterialType.transparency,
+                                      child: Text(
+                                        article.title,
+                                        style: TextStyle(
+                                          fontSize: 27,
+                                          fontWeight: FontWeight.w800,
+                                          height: 1.22,
+                                          letterSpacing: -0.6,
+                                          color: palette.inkPrimary,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  FadeTransition(
+                                    opacity: _contentFade,
+                                    child: SlideTransition(
+                                      position: _contentSlide,
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            article.subtitle,
+                                            style: TextStyle(
+                                              fontSize: 15.5,
+                                              height: 1.48,
+                                              fontStyle: FontStyle.italic,
+                                              color: palette.inkSecondary,
+                                            ),
                                           ),
+                                          const SizedBox(height: 14),
+                                          Row(
+                                            children: [
+                                              CircleAvatar(
+                                                radius: 13,
+                                                backgroundColor:
+                                                    palette.accentSoft,
+                                                child: Text(
+                                                  article.author.isNotEmpty
+                                                      ? article.author[0]
+                                                      : 'L',
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: palette.accent,
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Text(
+                                                article.author,
+                                                style: TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: palette.inkPrimary,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Text(
+                                                '·  ${article.publishedAt.substring(0, 10)}',
+                                                style: TextStyle(
+                                                  fontSize: 12.5,
+                                                  color: palette.inkMuted,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 14),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 12,
+                                              vertical: 8,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: palette.surfaceElevated,
+                                              borderRadius:
+                                                  BorderRadius.circular(11),
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                Icon(
+                                                  Icons.touch_app_rounded,
+                                                  size: 16,
+                                                  color: palette.accent,
+                                                ),
+                                                const SizedBox(width: 8),
+                                                Expanded(
+                                                  child: Text(
+                                                    '长按任意英文单词即可取词释义并收藏 · 右滑随时跟手返回',
+                                                    style: TextStyle(
+                                                      fontSize: 12,
+                                                      color:
+                                                          palette.inkSecondary,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(height: 22),
                                         ],
-                                        stops: const [0.0, 0.55, 1.0],
                                       ),
                                     ),
                                   ),
@@ -840,406 +1004,262 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                               ),
                             ),
                           ),
-                        ),
 
-                        // Article header & metadata
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(22, 6, 22, 0),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    _pill(
-                                      CategoryMeta.byKey(
-                                        article.category,
-                                      ).label,
-                                      CategoryMeta.byKey(
-                                        article.category,
-                                      ).color,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    _pill(
-                                      DifficultyMeta.byCode(
-                                        article.difficulty,
-                                      ).label,
-                                      DifficultyMeta.byCode(
-                                        article.difficulty,
-                                      ).color,
-                                    ),
-                                    const Spacer(),
-                                    Text(
-                                      '${article.estimatedMinutes} min · ${article.wordCount} words',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        color: palette.inkMuted,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 14),
-                                Hero(
-                                  tag: 'article-title-${article.id}',
-                                  flightShuttleBuilder: articleTitleHeroShuttle,
-                                  child: Material(
-                                    type: MaterialType.transparency,
-                                    child: Text(
-                                      article.title,
-                                      style: TextStyle(
-                                        fontSize: 27,
-                                        fontWeight: FontWeight.w800,
-                                        height: 1.22,
-                                        letterSpacing: -0.6,
-                                        color: palette.inkPrimary,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
-                                FadeTransition(
+                          // Lazy-built pre-tokenized paragraphs (0 rebuilds on scroll!)
+                          SliverPadding(
+                            padding: const EdgeInsets.symmetric(horizontal: 22),
+                            sliver: SliverList.builder(
+                              itemCount: _tokenizedParagraphs.length,
+                              itemBuilder: (context, index) {
+                                final paragraphText = article.paragraphs[index];
+                                final tokens = _tokenizedParagraphs[index];
+                                final activeHighlightPara =
+                                    _dynamicHighlightParagraph ??
+                                    widget.highlightParagraphIndex;
+                                final isJumpTarget =
+                                    activeHighlightPara == index;
+                                final key = index < _paragraphKeys.length
+                                    ? _paragraphKeys[index]
+                                    : null;
+
+                                return FadeTransition(
                                   opacity: _contentFade,
                                   child: SlideTransition(
                                     position: _contentSlide,
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          article.subtitle,
-                                          style: TextStyle(
-                                            fontSize: 15.5,
-                                            height: 1.48,
-                                            fontStyle: FontStyle.italic,
-                                            color: palette.inkSecondary,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 14),
-                                        Row(
-                                          children: [
-                                            CircleAvatar(
-                                              radius: 13,
-                                              backgroundColor:
-                                                  palette.accentSoft,
-                                              child: Text(
-                                                article.author.isNotEmpty
-                                                    ? article.author[0]
-                                                    : 'L',
-                                                style: TextStyle(
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.w800,
-                                                  color: palette.accent,
-                                                ),
-                                              ),
-                                            ),
-                                            const SizedBox(width: 8),
-                                            Text(
-                                              article.author,
-                                              style: TextStyle(
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w700,
-                                                color: palette.inkPrimary,
-                                              ),
-                                            ),
-                                            const SizedBox(width: 8),
-                                            Text(
-                                              '·  ${article.publishedAt.substring(0, 10)}',
-                                              style: TextStyle(
-                                                fontSize: 12.5,
-                                                color: palette.inkMuted,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 14),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                            vertical: 8,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: palette.surfaceElevated,
-                                            borderRadius: BorderRadius.circular(
-                                              11,
-                                            ),
-                                          ),
-                                          child: Row(
-                                            children: [
-                                              Icon(
-                                                Icons.touch_app_rounded,
-                                                size: 16,
-                                                color: palette.accent,
-                                              ),
-                                              const SizedBox(width: 8),
-                                              Expanded(
-                                                child: Text(
-                                                  '长按任意英文单词即可取词释义并收藏 · 右滑随时跟手返回',
-                                                  style: TextStyle(
-                                                    fontSize: 12,
-                                                    color: palette.inkSecondary,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        const SizedBox(height: 22),
-                                      ],
+                                    child: RepaintBoundary(
+                                      child: ValueListenableBuilder<String?>(
+                                        valueListenable: _activeWordNotifier,
+                                        builder: (context, activeWord, _) {
+                                          return _InteractiveParagraphItem(
+                                            key: key,
+                                            tokens: tokens,
+                                            paragraphIndex: index,
+                                            paragraphText: paragraphText,
+                                            collectedWords: _collectedWords,
+                                            activeLongPressWord: activeWord,
+                                            highlightWord: isJumpTarget
+                                                ? widget.highlightWord
+                                                : null,
+                                            isJumpTarget: isJumpTarget,
+                                            jumpHighlightCtrl:
+                                                _jumpHighlightCtrl,
+                                            palette: palette,
+                                            prefs: prefs,
+                                            onWordLongPress: _onWordLongPress,
+                                          );
+                                        },
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ],
+                                );
+                              },
                             ),
                           ),
-                        ),
 
-                        // Lazy-built pre-tokenized paragraphs (0 rebuilds on scroll!)
-                        SliverPadding(
-                          padding: const EdgeInsets.symmetric(horizontal: 22),
-                          sliver: SliverList.builder(
-                            itemCount: _tokenizedParagraphs.length,
-                            itemBuilder: (context, index) {
-                              final paragraphText = article.paragraphs[index];
-                              final tokens = _tokenizedParagraphs[index];
-                              final activeHighlightPara =
-                                  _dynamicHighlightParagraph ??
-                                  widget.highlightParagraphIndex;
-                              final isJumpTarget = activeHighlightPara == index;
-                              final key = index < _paragraphKeys.length
-                                  ? _paragraphKeys[index]
-                                  : null;
-
-                              return FadeTransition(
-                                opacity: _contentFade,
-                                child: SlideTransition(
-                                  position: _contentSlide,
-                                  child: RepaintBoundary(
-                                    child: ValueListenableBuilder<String?>(
-                                      valueListenable: _activeWordNotifier,
-                                      builder: (context, activeWord, _) {
-                                        return _InteractiveParagraphItem(
-                                          key: key,
-                                          tokens: tokens,
-                                          paragraphIndex: index,
-                                          paragraphText: paragraphText,
-                                          collectedWords: _collectedWords,
-                                          activeLongPressWord: activeWord,
-                                          highlightWord: isJumpTarget
-                                              ? widget.highlightWord
-                                              : null,
-                                          isJumpTarget: isJumpTarget,
-                                          jumpHighlightCtrl: _jumpHighlightCtrl,
-                                          palette: palette,
-                                          prefs: prefs,
-                                          onWordLongPress: _onWordLongPress,
-                                        );
-                                      },
+                          // Footer: Finish CTA + Previous / Next article cards
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                22,
+                                16,
+                                22,
+                                130,
+                              ),
+                              child: Column(
+                                children: [
+                                  ValueListenableBuilder<bool>(
+                                    valueListenable: _completedNotifier,
+                                    builder: (context, isCompleted, _) {
+                                      return SizedBox(
+                                        width: double.infinity,
+                                        child: FilledButton.icon(
+                                          key: const Key('reader_finish_btn'),
+                                          onPressed: () {
+                                            _celebrationShown = false;
+                                            _completeArticle(
+                                              trigger: 'manual_button',
+                                            );
+                                          },
+                                          icon: Icon(
+                                            isCompleted
+                                                ? Icons.verified_rounded
+                                                : Icons
+                                                      .check_circle_outline_rounded,
+                                          ),
+                                          label: Text(
+                                            isCompleted
+                                                ? '已完成精读（再次查看庆祝）'
+                                                : '标记本篇已读完并打卡',
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 15,
+                                            ),
+                                          ),
+                                          style: FilledButton.styleFrom(
+                                            backgroundColor: isCompleted
+                                                ? palette.success
+                                                : palette.accent,
+                                            padding: const EdgeInsets.symmetric(
+                                              vertical: 14,
+                                            ),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(14),
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                  const SizedBox(height: 10),
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: OutlinedButton.icon(
+                                      key: const Key('reader_quiz_btn'),
+                                      onPressed: () =>
+                                          _openAiSheet(initialTabIndex: 1),
+                                      icon: Icon(
+                                        Icons.auto_awesome_rounded,
+                                        size: 18,
+                                        color: palette.accent,
+                                      ),
+                                      label: Text(
+                                        'GLM 摘要分级 & 3 题精读理解测验',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 14,
+                                          color: palette.accent,
+                                        ),
+                                      ),
+                                      style: OutlinedButton.styleFrom(
+                                        side: BorderSide(
+                                          color: palette.accent.withValues(
+                                            alpha: 0.45,
+                                          ),
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 13,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            14,
+                                          ),
+                                        ),
+                                      ),
                                     ),
                                   ),
-                                ),
+                                  const SizedBox(height: 22),
+                                  Divider(color: palette.border),
+                                  const SizedBox(height: 16),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: _adjacentCard(
+                                          key: const Key(
+                                            'reader_prev_article_btn',
+                                          ),
+                                          direction: '上一篇',
+                                          article: _adjacent.previous,
+                                          palette: palette,
+                                          alignRight: false,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: _adjacentCard(
+                                          key: const Key(
+                                            'reader_next_article_btn',
+                                          ),
+                                          direction: '下一篇',
+                                          article: _adjacent.next,
+                                          palette: palette,
+                                          alignRight: true,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+
+                      // Floating restored-position / jump-back toast pill
+                      Positioned(
+                        top: MediaQuery.paddingOf(context).top + 58,
+                        left: 24,
+                        right: 24,
+                        child: IgnorePointer(
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 260),
+                            child: _restoredBannerText == null
+                                ? const SizedBox.shrink()
+                                : Center(
+                                    child: Container(
+                                      key: ValueKey(_restoredBannerText),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 8,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: palette.inkPrimary.withValues(
+                                          alpha: 0.9,
+                                        ),
+                                        borderRadius: BorderRadius.circular(20),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: Colors.black.withValues(
+                                              alpha: 0.16,
+                                            ),
+                                            blurRadius: 12,
+                                          ),
+                                        ],
+                                      ),
+                                      child: Text(
+                                        _restoredBannerText!,
+                                        style: TextStyle(
+                                          color: palette.background,
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                          ),
+                        ),
+                      ),
+
+                      // Isolated Bottom Progress Bar — ONLY widget that rebuilds during scroll!
+                      Positioned(
+                        left: 16,
+                        right: 16,
+                        bottom: MediaQuery.paddingOf(context).bottom + 12,
+                        child: RepaintBoundary(
+                          child: ValueListenableBuilder<double>(
+                            valueListenable: _progressNotifier,
+                            builder: (context, progress, _) {
+                              return ValueListenableBuilder<bool>(
+                                valueListenable: _completedNotifier,
+                                builder: (context, isCompleted, _) {
+                                  return _BottomProgressBar(
+                                    progress: progress,
+                                    isCompleted: isCompleted,
+                                    collectedCount: _collectedWords.length,
+                                    palette: palette,
+                                    onOpenSettings: () =>
+                                        ReaderSettingsSheet.show(context),
+                                  );
+                                },
                               );
                             },
                           ),
                         ),
-
-                        // Footer: Finish CTA + Previous / Next article cards
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(22, 16, 22, 130),
-                            child: Column(
-                              children: [
-                                ValueListenableBuilder<bool>(
-                                  valueListenable: _completedNotifier,
-                                  builder: (context, isCompleted, _) {
-                                    return SizedBox(
-                                      width: double.infinity,
-                                      child: FilledButton.icon(
-                                        key: const Key('reader_finish_btn'),
-                                        onPressed: () {
-                                          _celebrationShown = false;
-                                          _completeArticle(
-                                            trigger: 'manual_button',
-                                          );
-                                        },
-                                        icon: Icon(
-                                          isCompleted
-                                              ? Icons.verified_rounded
-                                              : Icons
-                                                    .check_circle_outline_rounded,
-                                        ),
-                                        label: Text(
-                                          isCompleted
-                                              ? '已完成精读（再次查看庆祝）'
-                                              : '标记本篇已读完并打卡',
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 15,
-                                          ),
-                                        ),
-                                        style: FilledButton.styleFrom(
-                                          backgroundColor: isCompleted
-                                              ? palette.success
-                                              : palette.accent,
-                                          padding: const EdgeInsets.symmetric(
-                                            vertical: 14,
-                                          ),
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius: BorderRadius.circular(
-                                              14,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                                const SizedBox(height: 10),
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: OutlinedButton.icon(
-                                    key: const Key('reader_quiz_btn'),
-                                    onPressed: () =>
-                                        _openAiSheet(initialTabIndex: 1),
-                                    icon: Icon(
-                                      Icons.auto_awesome_rounded,
-                                      size: 18,
-                                      color: palette.accent,
-                                    ),
-                                    label: Text(
-                                      'GLM 摘要分级 & 3 题精读理解测验',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 14,
-                                        color: palette.accent,
-                                      ),
-                                    ),
-                                    style: OutlinedButton.styleFrom(
-                                      side: BorderSide(
-                                        color: palette.accent.withValues(
-                                          alpha: 0.45,
-                                        ),
-                                      ),
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 13,
-                                      ),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(14),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 22),
-                                Divider(color: palette.border),
-                                const SizedBox(height: 16),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: _adjacentCard(
-                                        key: const Key(
-                                          'reader_prev_article_btn',
-                                        ),
-                                        direction: '上一篇',
-                                        article: _adjacent.previous,
-                                        palette: palette,
-                                        alignRight: false,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: _adjacentCard(
-                                        key: const Key(
-                                          'reader_next_article_btn',
-                                        ),
-                                        direction: '下一篇',
-                                        article: _adjacent.next,
-                                        palette: palette,
-                                        alignRight: true,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-
-                    // Floating restored-position / jump-back toast pill
-                    Positioned(
-                      top: MediaQuery.paddingOf(context).top + 58,
-                      left: 24,
-                      right: 24,
-                      child: IgnorePointer(
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 260),
-                          child: _restoredBannerText == null
-                              ? const SizedBox.shrink()
-                              : Center(
-                                  child: Container(
-                                    key: ValueKey(_restoredBannerText),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                      vertical: 8,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: palette.inkPrimary.withValues(
-                                        alpha: 0.9,
-                                      ),
-                                      borderRadius: BorderRadius.circular(20),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: Colors.black.withValues(
-                                            alpha: 0.16,
-                                          ),
-                                          blurRadius: 12,
-                                        ),
-                                      ],
-                                    ),
-                                    child: Text(
-                                      _restoredBannerText!,
-                                      style: TextStyle(
-                                        color: palette.background,
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                        ),
                       ),
-                    ),
-
-                    // Isolated Bottom Progress Bar — ONLY widget that rebuilds during scroll!
-                    Positioned(
-                      left: 16,
-                      right: 16,
-                      bottom: MediaQuery.paddingOf(context).bottom + 12,
-                      child: RepaintBoundary(
-                        child: ValueListenableBuilder<double>(
-                          valueListenable: _progressNotifier,
-                          builder: (context, progress, _) {
-                            return ValueListenableBuilder<bool>(
-                              valueListenable: _completedNotifier,
-                              builder: (context, isCompleted, _) {
-                                return _BottomProgressBar(
-                                  progress: progress,
-                                  isCompleted: isCompleted,
-                                  collectedCount: _collectedWords.length,
-                                  palette: palette,
-                                  onOpenSettings: () =>
-                                      ReaderSettingsSheet.show(context),
-                                );
-                              },
-                            );
-                          },
-                        ),
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
+        ),
       ),
     );
   }

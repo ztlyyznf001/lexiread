@@ -9,7 +9,17 @@ import 'package:flutter/services.dart';
 ///    dynamic rounded corners, momentum glide handoff, and underlying page parallax reveal.
 /// 3. Physics-driven `SpringSimulation` cancel bounce when released below commit threshold.
 class InteractiveHeroPageRoute<T> extends PageRoute<T> {
-  InteractiveHeroPageRoute({required this.builder, super.settings});
+  InteractiveHeroPageRoute({
+    required this.builder,
+    this.useSlideTransition = false,
+    super.settings,
+  });
+
+  /// When `true`, uses an opaque horizontal slide transition (ideal when no
+  /// source Hero card is visible on screen, e.g. jumping from Vocabulary or
+  /// Search) to avoid cross-fade text ghosting while preserving right-swipe
+  /// back gesture, spring cancel, and underlying parallax.
+  final bool useSlideTransition;
 
   /// Shared depth [0.0..1.0] driving real-time parallax scale/offset on the underlying page
   /// ([RouteParallaxUnderlay]). `0.0` = underlying page fully active, `1.0` = reader fully open.
@@ -134,9 +144,19 @@ class InteractiveHeroPageRoute<T> extends PageRoute<T> {
 
     return AnimatedBuilder(
       animation: merged,
-      builder: (context, fadeChild) {
+      builder: (context, routeChild) {
         final drag = _dragProgress.value;
         final effectiveOpacity = (curved.value * (1.0 - drag)).clamp(0.0, 1.0);
+        final width = MediaQuery.sizeOf(context).width;
+        final slideDx = useSlideTransition
+            ? (1.0 - curved.value) * (1.0 - drag) * width
+            : 0.0;
+        final content = useSlideTransition
+            ? Transform.translate(
+                offset: Offset(slideDx, 0),
+                child: routeChild!,
+              )
+            : routeChild!;
         return Stack(
           fit: StackFit.expand,
           children: [
@@ -146,20 +166,26 @@ class InteractiveHeroPageRoute<T> extends PageRoute<T> {
                 color: Colors.black.withValues(alpha: 0.34 * effectiveOpacity),
               ),
             ),
-            fadeChild!,
+            content,
           ],
         );
       },
-      child: FadeTransition(
-        opacity: Tween<double>(begin: 0.0, end: 1.0).animate(
-          CurvedAnimation(
-            parent: animation,
-            curve: const Interval(0.0, 0.55, curve: Curves.easeOut),
-            reverseCurve: const Interval(0.15, 0.95, curve: Curves.easeOut),
-          ),
-        ),
-        child: child,
-      ),
+      child: useSlideTransition
+          ? child
+          : FadeTransition(
+              opacity: Tween<double>(begin: 0.0, end: 1.0).animate(
+                CurvedAnimation(
+                  parent: animation,
+                  curve: const Interval(0.0, 0.55, curve: Curves.easeOut),
+                  reverseCurve: const Interval(
+                    0.15,
+                    0.95,
+                    curve: Curves.easeOut,
+                  ),
+                ),
+              ),
+              child: child,
+            ),
     );
   }
 }

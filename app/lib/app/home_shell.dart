@@ -100,7 +100,13 @@ class _HomeShellState extends ConsumerState<HomeShell>
         body: IndexedStack(
           index: _tabIndex,
           children: [
-            ArticleListScreen(isTabActive: _tabIndex == 0),
+            // Disable offstage Heroes when Tab 0 is inactive so pushing/popping
+            // ReaderScreen from Vocabulary or Insights never flies an invisible
+            // ArticleList card cover across another tab.
+            HeroMode(
+              enabled: _tabIndex == 0,
+              child: ArticleListScreen(isTabActive: _tabIndex == 0),
+            ),
             const VocabularyScreen(),
             // Rebuild Insights cleanly when selected so latest reading stats appear immediately
             if (_tabIndex == 2)

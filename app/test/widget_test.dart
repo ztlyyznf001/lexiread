@@ -209,6 +209,89 @@ void main() {
       expect(detailDisposeCount, 1);
     },
   );
+
+  testWidgets(
+    'Offstage IndexedStack tab wrapped in HeroMode(enabled: false) never launches ghost Hero on slide push/pop',
+    (WidgetTester tester) async {
+      int shuttleCalls = 0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: IndexedStack(
+            index: 1,
+            children: [
+              HeroMode(
+                enabled: false,
+                child: Hero(
+                  tag: 'article-cover-ghost-test',
+                  flightShuttleBuilder: (ctx, anim, dir, fromCtx, toCtx) {
+                    shuttleCalls++;
+                    return const SizedBox.shrink();
+                  },
+                  child: const SizedBox(width: 200, height: 120),
+                ),
+              ),
+              Builder(
+                builder: (ctx) => Scaffold(
+                  body: Center(
+                    child: ElevatedButton(
+                      key: const Key('vocab_jump_btn'),
+                      onPressed: () {
+                        Navigator.of(ctx).push(
+                          InteractiveHeroPageRoute<void>(
+                            useSlideTransition: true,
+                            builder: (_) => HeroMode(
+                              enabled: false,
+                              child: Scaffold(
+                                body: Column(
+                                  children: [
+                                    Hero(
+                                      tag: 'article-cover-ghost-test',
+                                      flightShuttleBuilder:
+                                          (ctx, anim, dir, fromCtx, toCtx) {
+                                            shuttleCalls++;
+                                            return const SizedBox.shrink();
+                                          },
+                                      child: const SizedBox(
+                                        width: 300,
+                                        height: 200,
+                                      ),
+                                    ),
+                                    ElevatedButton(
+                                      key: const Key('vocab_back_btn'),
+                                      onPressed: () => Navigator.of(ctx).pop(),
+                                      child: const Text('Back'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                      child: const Text('Jump'),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+
+      await tester.tap(find.byKey(const Key('vocab_jump_btn')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 160));
+      await tester.pumpAndSettle();
+      expect(shuttleCalls, 0);
+
+      await tester.tap(find.byKey(const Key('vocab_back_btn')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 160));
+      await tester.pumpAndSettle();
+      expect(shuttleCalls, 0);
+    },
+  );
 }
 
 class _MountProbe extends StatefulWidget {
