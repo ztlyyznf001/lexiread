@@ -370,6 +370,40 @@ GROUP BY o.difficulty
 ORDER BY o.difficulty ASC
 ''',
       ),
+      (
+        title: 'Query 4 · GLM AI 缓存命中率、Token 成本与理解测验达标率',
+        subtitle: '追踪 AI 推理缓存降本效率，并用测验达标率反向校验各难度 CEFR 分级',
+        sql: r'''
+WITH ai_perf AS (
+  SELECT
+    json_extract(payload_json, '$.feature') AS dimension,
+    COUNT(*) AS total_calls,
+    ROUND(100.0 * SUM(CASE WHEN json_extract(payload_json, '$.cache_hit') = 1 THEN 1 ELSE 0 END) / COUNT(*), 1) AS cache_hit_pct,
+    ROUND(AVG(CAST(json_extract(payload_json, '$.latency_ms') AS REAL)), 1) AS avg_latency_ms,
+    COALESCE(SUM(CAST(json_extract(payload_json, '$.total_tokens') AS INTEGER)), 0) AS total_tokens,
+    NULL AS quiz_pass_pct
+  FROM analytics_events
+  WHERE event_name = 'ai_inference'
+  GROUP BY dimension
+),
+quiz_perf AS (
+  SELECT
+    'quiz_' || COALESCE(json_extract(payload_json, '$.difficulty'), 'unknown') AS dimension,
+    COUNT(*) AS total_calls,
+    NULL AS cache_hit_pct,
+    ROUND(AVG(CAST(json_extract(payload_json, '$.duration_ms') AS REAL)), 1) AS avg_latency_ms,
+    0 AS total_tokens,
+    ROUND(100.0 * SUM(CASE WHEN json_extract(payload_json, '$.passed') = 1 THEN 1 ELSE 0 END) / COUNT(*), 1) AS quiz_pass_pct
+  FROM analytics_events
+  WHERE event_name = 'quiz_submit'
+  GROUP BY dimension
+)
+SELECT * FROM ai_perf
+UNION ALL
+SELECT * FROM quiz_perf
+ORDER BY dimension ASC
+''',
+      ),
     ];
 
     final reports = <SqlReportTable>[];

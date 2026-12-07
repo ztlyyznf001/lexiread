@@ -15,6 +15,7 @@ import '../../core/widgets/progress_widgets.dart';
 import '../../core/widgets/shimmer_skeleton.dart';
 import '../debug/debug_panel_screen.dart';
 import '../reader/reader_screen.dart';
+import 'article_import_screen.dart';
 import 'article_search_screen.dart';
 
 class ArticleListScreen extends ConsumerStatefulWidget {
@@ -262,7 +263,37 @@ class _ArticleListScreenState extends ConsumerState<ArticleListScreen> {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
+                  // Paste-to-Import Custom Article (GLM Summary + Hybrid CEFR + Quiz)
+                  IconButton(
+                    key: const Key('open_import_btn'),
+                    tooltip: '导入英文文章（GLM 分级与出题）',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const ArticleImportScreen(),
+                        ),
+                      );
+                    },
+                    icon: Container(
+                      padding: const EdgeInsets.all(7.5),
+                      decoration: BoxDecoration(
+                        color: palette.accentSoft,
+                        borderRadius: BorderRadius.circular(11),
+                        border: Border.all(
+                          color: palette.accent.withValues(alpha: 0.3),
+                        ),
+                      ),
+                      child: Icon(
+                        Icons.add_rounded,
+                        size: 18,
+                        color: palette.accent,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
                   // FTS5 Full-Text Search button
                   IconButton(
                     key: const Key('open_search_btn'),
@@ -277,20 +308,20 @@ class _ArticleListScreenState extends ConsumerState<ArticleListScreen> {
                       );
                     },
                     icon: Container(
-                      padding: const EdgeInsets.all(8),
+                      padding: const EdgeInsets.all(7.5),
                       decoration: BoxDecoration(
                         color: palette.surface,
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(11),
                         border: Border.all(color: palette.border),
                       ),
                       child: Icon(
                         Icons.search_rounded,
-                        size: 19,
+                        size: 18,
                         color: palette.inkPrimary,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
                   // Quick Debug / Offline Simulation button
                   IconButton(
                     key: const Key('open_debug_panel_btn'),
@@ -305,15 +336,15 @@ class _ArticleListScreenState extends ConsumerState<ArticleListScreen> {
                       );
                     },
                     icon: Container(
-                      padding: const EdgeInsets.all(8),
+                      padding: const EdgeInsets.all(7.5),
                       decoration: BoxDecoration(
                         color: palette.surface,
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(11),
                         border: Border.all(color: palette.border),
                       ),
                       child: Icon(
                         Icons.tune_rounded,
-                        size: 19,
+                        size: 18,
                         color: palette.inkPrimary,
                       ),
                     ),

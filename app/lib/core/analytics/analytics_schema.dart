@@ -10,7 +10,9 @@ enum AnalyticsEventName {
   wordCollect('word_collect'),
   articleFinish('article_finish'),
   articleShare('article_share'),
-  offlineCacheHit('offline_cache_hit');
+  offlineCacheHit('offline_cache_hit'),
+  aiInference('ai_inference'),
+  quizSubmit('quiz_submit');
 
   const AnalyticsEventName(this.wireName);
   final String wireName;
@@ -95,6 +97,21 @@ class AnalyticsSchemaRegistry {
     AnalyticsEventName.offlineCacheHit: EventSchemaRule(
       requiredKeys: {'resource_type', 'article_id', 'network_status'},
       optionalKeys: {'query_ms'},
+    ),
+    AnalyticsEventName.aiInference: EventSchemaRule(
+      requiredKeys: {'feature', 'model', 'source', 'cache_hit', 'latency_ms'},
+      optionalKeys: {'total_tokens', 'fallback_used', 'article_id'},
+    ),
+    AnalyticsEventName.quizSubmit: EventSchemaRule(
+      requiredKeys: {
+        'article_id',
+        'difficulty',
+        'score',
+        'total_questions',
+        'passed',
+        'duration_ms',
+      },
+      optionalKeys: {'source', 'cefr_level'},
     ),
   };
 

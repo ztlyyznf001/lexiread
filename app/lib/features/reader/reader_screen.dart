@@ -16,6 +16,7 @@ import '../../core/widgets/interactive_hero_route.dart';
 import '../articles/article_repository.dart';
 import '../vocabulary/dictionary_service.dart';
 import '../vocabulary/word_lookup_sheet.dart';
+import 'article_ai_sheet.dart';
 import 'reader_settings_sheet.dart';
 import 'share_excerpt_sheet.dart';
 
@@ -105,6 +106,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   ReaderPreferences _cachedPrefs = const ReaderPreferences();
 
   int _lastParagraphIndex = 0;
+  int? _dynamicHighlightParagraph;
   bool _celebrationShown = false;
   bool _isRestoringPosition = false;
   String? _restoredBannerText;
@@ -583,6 +585,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     final alreadyCollected = _collectedWords.contains(normalized);
 
     final tts = ref.read(offlineTtsServiceProvider);
+    final aiService = ref.read(aiServiceProvider);
     await WordLookupSheet.show(
       context,
       rawWord: rawWord,
@@ -592,6 +595,15 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       palette: palette,
       onSpeakWord: () => tts.speakWord(rawWord),
       onSpeakSentence: () => tts.speakSentence(contextSentence),
+      onRequestAiExplain: ({bool forceRefresh = false}) =>
+          aiService.explainWordInContext(
+            rawWord: rawWord,
+            contextSentence: contextSentence,
+            articleId: article.id,
+            articleTitle: article.title,
+            localLookup: result,
+            forceRefresh: forceRefresh,
+          ),
       onToggleCollect: (nextCollected) async {
         final vocabNotifier = ref.read(vocabularyProvider.notifier);
         if (nextCollected) {
@@ -634,6 +646,84 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       if (s.toLowerCase().contains(lower)) return s.trim();
     }
     return paragraph;
+  }
+
+  Future<void> _jumpToParagraphIndex(int targetIdx, String bannerText) async {
+    if (!_scrollCtrl.hasClients ||
+        targetIdx < 0 ||
+        targetIdx >= _paragraphKeys.length) {
+      return;
+    }
+    setState(() => _dynamicHighlightParagraph = targetIdx);
+    if (_paragraphKeys[targetIdx].currentContext == null &&
+        _article != null &&
+        _article!.paragraphs.isNotEmpty) {
+      final approxRatio = (targetIdx / _article!.paragraphs.length).clamp(
+        0.0,
+        1.0,
+      );
+      final approxOffset = (_scrollCtrl.position.maxScrollExtent * approxRatio)
+          .clamp(0.0, _scrollCtrl.position.maxScrollExtent);
+      _scrollCtrl.jumpTo(approxOffset);
+      await Future<void>.delayed(const Duration(milliseconds: 36));
+    }
+    final ctx = _paragraphKeys[targetIdx].currentContext;
+    if (ctx != null && ctx.mounted) {
+      _isRestoringPosition = true;
+      await Scrollable.ensureVisible(
+        ctx,
+        alignment: 0.25,
+        duration: const Duration(milliseconds: 480),
+        curve: Curves.easeOutCubic,
+      );
+      _isRestoringPosition = false;
+      if (mounted) {
+        _jumpHighlightCtrl.forward(from: 0.0);
+        _showTransientBanner(bannerText);
+      }
+    }
+  }
+
+  Future<void> _openAiSheet({int initialTabIndex = 0}) async {
+    final article = _article;
+    if (article == null) return;
+    HapticFeedback.lightImpact();
+    final palette = LexiPalette.ofMode(
+      ref.read(readerPreferencesProvider).themeMode,
+    );
+    final aiService = ref.read(aiServiceProvider);
+
+    await ArticleAiSheet.show(
+      context,
+      article: article,
+      palette: palette,
+      initialTabIndex: initialTabIndex,
+      loadEnrichment: ({bool forceRefresh = false}) =>
+          aiService.enrichArticle(article: article, forceRefresh: forceRefresh),
+      onQuizSubmitted:
+          ({
+            required int score,
+            required int total,
+            required int durationMs,
+            required enrichment,
+          }) {
+            ref
+                .read(analyticsServiceProvider)
+                .track(AnalyticsEventName.quizSubmit, {
+                  'article_id': article.id,
+                  'difficulty': article.difficulty,
+                  'score': score,
+                  'total_questions': total,
+                  'passed': score >= ((total + 1) ~/ 2),
+                  'duration_ms': durationMs,
+                  'source': enrichment.source.wireName,
+                  'cefr_level': enrichment.cefrLevel,
+                });
+          },
+      onJumpToParagraph: (paraIdx) {
+        _jumpToParagraphIndex(paraIdx, '已定位至测验依据第 ${paraIdx + 1} 段');
+      },
+    );
   }
 
   @override
@@ -679,6 +769,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                           actions: [
                             Padding(
                               padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: _circleIconButton(
+                                key: const Key('reader_ai_btn'),
+                                icon: Icons.auto_awesome_rounded,
+                                onTap: () => _openAiSheet(initialTabIndex: 0),
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(6, 8, 0, 8),
                               child: _circleIconButton(
                                 key: const Key('reader_typography_btn'),
                                 icon: Icons.text_fields_rounded,
@@ -903,8 +1001,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                             itemBuilder: (context, index) {
                               final paragraphText = article.paragraphs[index];
                               final tokens = _tokenizedParagraphs[index];
-                              final isJumpTarget =
-                                  widget.highlightParagraphIndex == index;
+                              final activeHighlightPara =
+                                  _dynamicHighlightParagraph ??
+                                  widget.highlightParagraphIndex;
+                              final isJumpTarget = activeHighlightPara == index;
                               final key = index < _paragraphKeys.length
                                   ? _paragraphKeys[index]
                                   : null;
@@ -993,7 +1093,42 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                                     );
                                   },
                                 ),
-                                const SizedBox(height: 26),
+                                const SizedBox(height: 10),
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: OutlinedButton.icon(
+                                    key: const Key('reader_quiz_btn'),
+                                    onPressed: () =>
+                                        _openAiSheet(initialTabIndex: 1),
+                                    icon: Icon(
+                                      Icons.auto_awesome_rounded,
+                                      size: 18,
+                                      color: palette.accent,
+                                    ),
+                                    label: Text(
+                                      'GLM 摘要分级 & 3 题精读理解测验',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 14,
+                                        color: palette.accent,
+                                      ),
+                                    ),
+                                    style: OutlinedButton.styleFrom(
+                                      side: BorderSide(
+                                        color: palette.accent.withValues(
+                                          alpha: 0.45,
+                                        ),
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 13,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(14),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 22),
                                 Divider(color: palette.border),
                                 const SizedBox(height: 16),
                                 Row(

@@ -119,7 +119,7 @@ flowchart TD
 
 ## 四、本地数据库表结构、索引与迁移策略
 
-### 1. 建表 SQL（Schema v1 + v2 + v3）
+### 1. 建表 SQL（Schema v1 + v2 + v3 + v4）
 完整定义位于 [schema.dart](app/lib/core/db/schema.dart)：
 
 ```sql
@@ -258,6 +258,38 @@ CREATE TABLE IF NOT EXISTS search_history (
   searched_at INTEGER NOT NULL,
   PRIMARY KEY (user_id, query)
 );
+
+-- 10. [v4 Migration] 智谱 GLM 语境词义缓存表（(word_normalized, context_hash) 主键 0ms 复用）
+CREATE TABLE IF NOT EXISTS ai_word_cache (
+  word_normalized TEXT NOT NULL,
+  context_hash TEXT NOT NULL,
+  raw_word TEXT NOT NULL,
+  context_sentence TEXT NOT NULL,
+  contextual_meaning_zh TEXT NOT NULL,
+  contextual_meaning_en TEXT NOT NULL,
+  grammar_note TEXT NOT NULL,
+  collocations_json TEXT NOT NULL,
+  memory_tip TEXT NOT NULL,
+  model TEXT NOT NULL,
+  source TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (word_normalized, context_hash)
+);
+
+-- 11. [v4 Migration] 文章级 AI 摘要、混合 CEFR 难度分级与 3 题阅读理解测验缓存表
+CREATE TABLE IF NOT EXISTS article_ai_enrichments (
+  article_id TEXT PRIMARY KEY,
+  summary_zh TEXT NOT NULL,
+  takeaways_json TEXT NOT NULL,
+  cefr_level TEXT NOT NULL,
+  cefr_rationale TEXT NOT NULL,
+  flesch_kincaid_grade REAL NOT NULL,
+  quiz_json TEXT NOT NULL,
+  model TEXT NOT NULL,
+  source TEXT NOT NULL,
+  updated_at INTEGER NOT NULL,
+  FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE
+);
 ```
 
 ### 2. 索引设计与版本迁移策略
@@ -267,7 +299,8 @@ CREATE TABLE IF NOT EXISTS search_history (
   - `idx_vocab_user_active (user_id, is_deleted, created_at DESC)`：加速生词本有效词条查询。
   - `idx_events_queue (status, next_retry_at, ts)` & `idx_events_name_ts (event_name, ts DESC)`：加速队列扫描与漏斗/趋势分析查询。
   - `idx_search_history_recent (user_id, searched_at DESC)` + `articles_fts` FTS5 倒排索引：加速历史检索记录与标题/正文全文检索。
-- **迁移策略**：采用有序增量迁移脚本（`v1 → v2 → v3`），每次 `onUpgrade` 包裹在单一 SQLite 事务内保证原子性并自动重建 FTS5 索引；在 [database_migration_test.dart](app/test/database_migration_test.dart) 中实测了从 `v1` 建库写数据后无损升级至 `v2` 与 `v3`。
+  - `idx_ai_word_cache_created (created_at DESC)`：支撑 AI 语境释义缓存淘汰与统计。
+- **迁移策略**：采用有序增量迁移脚本（`v1 → v2 → v3 → v4`），每次 `onUpgrade` 包裹在单一 SQLite 事务内保证原子性并自动重建 FTS5 索引；在 [database_migration_test.dart](app/test/database_migration_test.dart) 中实测了从 `v1` 建库写数据后无损升级至 `v4`。
 
 ---
 
@@ -325,6 +358,8 @@ CREATE TABLE IF NOT EXISTS search_history (
 | `article_finish` | 滚动 ≥95% 或点击完成打卡 | `article_id`, `total_read_seconds`, `word_collected_count` | `streak_days`, `completion_trigger` |
 | `article_share` | 分享/复制文章摘录 | `article_id`, `share_channel` | `quote_length` |
 | `offline_cache_hit` | 离线态命中本地 SQLite 文章 | `resource_type`, `article_id`, `network_status` | `query_ms` |
+| `ai_inference` | GLM 语境精讲或文章摘要/分级/测验推理（含缓存命中） | `feature`, `model`, `source`, `cache_hit`, `latency_ms` | `total_tokens`, `fallback_used`, `article_id` |
+| `quiz_submit` | 提交 3 题阅读理解测验 | `article_id`, `difficulty`, `score`, `total_questions`, `passed`, `duration_ms` | `source`, `cefr_level` |
 
 ### 3. 三大严谨统计口径（[analytics_rules.dart](app/lib/core/analytics/analytics_rules.dart)）
 1. **会话切分规则 (`SessionSplitter`)**：冷启动、账号切换，或 App 退至后台超过 **30 秒**后再回到前台时轮换新 `session_id`；30 秒内切回沿用原会话。
@@ -382,6 +417,17 @@ CREATE TABLE IF NOT EXISTS search_history (
 | `/api/sync/pull` | `GET` | Header `Authorization: Bearer <jwt>` + `?user_id=...&since=...`（401 未登录 / 403 防越权） | `{ user_id, reading_progress[], vocabulary[], server_ts }` |
 | `/api/analytics/batch` | `POST` | `{ events[] }` | `{ ok, accepted, duplicates, accepted_ids[], duplicate_ids[] }` |
 | `/api/analytics/summary` | `GET` | — | `{ events_by_name[] }` |
+| `/api/ai/status` | `GET` | — | `{ provider: 'zhipu_glm', configured, model, endpoint }` |
+| `/api/ai/word-explain` | `POST` | Header `Authorization: Bearer <jwt>` + `{ word, context_sentence, article_title }` | `{ ok, model, cache_hit, total_tokens, data }`（SQLite `ai_cache` 共享缓存） |
+| `/api/ai/analyze-article` | `POST` | Header `Authorization: Bearer <jwt>` + `{ article_id, title, paragraphs[], baseline_cefr, baseline_fk_grade }` | `{ ok, model, cache_hit, total_tokens, data: { summary_zh, takeaways, cefr_level, cefr_rationale, quiz[] } }` |
+
+### 智谱 GLM AI 接入与零 Key 离线降级说明
+- **推荐启动方式（Node BFF 代理模式）**：
+  ```bash
+  ZHIPU_API_KEY=<你的智谱API_Key> ZHIPU_MODEL=glm-4-flash node server/src/index.mjs
+  ```
+- **免后端单机调试模式**：进入 App 调试面板「智谱 GLM AI 引擎配置」，选择模型（`glm-4-flash` / `glm-4.5-flash` / `glm-4-air` / `glm-4-plus`）并填入个人 Key（加密写入本机 iOS Keychain / Android Private Vault，绝不入库 Git），点击「测试 GLM 连通性」即可直连 `https://open.bigmodel.cn/api/paas/v4/chat/completions`。
+- **离线 / 未配置 Key 兜底**：自动切换至端侧 0ms `ReadabilityGrader`（Flesch-Kincaid + 长难词密度）与 `OfflineAiFallbackGenerator`，查词语境精讲、文章摘要分级、3 题带证据段落定位测验以及「粘贴导入自定义英文文章」全部保持 100% 离线可用、零报错。
 
 ---
 

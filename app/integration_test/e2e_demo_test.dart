@@ -119,6 +119,16 @@ void main() {
         await _pause(tester, 350);
       }
 
+      // Exercise GLM Contextual Word Explain (offline deterministic fallback in Airplane Mode)
+      if (find
+          .byKey(const Key('lookup_ai_explain_btn'))
+          .evaluate()
+          .isNotEmpty) {
+        await tester.tap(find.byKey(const Key('lookup_ai_explain_btn')));
+        await _pause(tester, 450);
+        expect(find.byKey(const Key('lookup_ai_explain_card')), findsOneWidget);
+      }
+
       // Tap collect button to trigger Elastic Scale Bounce + Burst Ring
       await tester.tap(find.byKey(const Key('lookup_collect_button')));
       await _pause(tester, 900);
@@ -128,7 +138,18 @@ void main() {
       await _pause(tester, 600);
     }
 
-    // 3f. Switch theme to Eye-Care Sepia smoothly
+    // 3f. Open GLM Article Summary & 3-Question Quiz sheet (offline fallback)
+    final aiBtn = find.byKey(const Key('reader_ai_btn'));
+    if (aiBtn.evaluate().isNotEmpty) {
+      await tester.tap(aiBtn);
+      await _pause(tester, 700);
+      await tester.tap(find.byKey(const Key('ai_tab_quiz')));
+      await _pause(tester, 450);
+      await tester.tapAt(const Offset(200, 90));
+      await _pause(tester, 450);
+    }
+
+    // 3g. Switch theme to Eye-Care Sepia smoothly
     await tester.tap(find.byKey(const Key('reader_typography_btn')));
     await _pause(tester, 600);
     await tester.tap(find.byKey(const Key('theme_option_sepia')));

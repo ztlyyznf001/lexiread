@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:sqflite/sqflite.dart';
@@ -394,6 +395,120 @@ class ArticleRepository {
       where: 'user_id = ?',
       whereArgs: [userId],
     );
+  }
+
+  /// Persists a user-imported custom English article into SQLite + FTS5 index
+  /// so it is immediately readable offline and discoverable via full-text search.
+  Future<Article> importCustomArticle({
+    required String title,
+    required String category,
+    required String difficulty,
+    required String summary,
+    required List<String> paragraphs,
+    required int wordCount,
+    required int estimatedMinutes,
+    String author = 'My Import',
+  }) async {
+    final db = await _db.database;
+    final now = DateTime.now();
+    final id = 'art_custom_${now.millisecondsSinceEpoch}';
+    final coverAsset = switch (category) {
+      'business' => 'assets/covers/cover_07.png',
+      'culture' => 'assets/covers/cover_13.png',
+      'daily' => 'assets/covers/cover_19.png',
+      _ => 'assets/covers/cover_01.png',
+    };
+    final publishedAt = now.toIso8601String();
+    final subtitle = summary.isNotEmpty
+        ? summary
+        : 'Custom imported English passage ($difficulty · $wordCount words)';
+
+    final article = Article(
+      id: id,
+      title: title.trim(),
+      subtitle: subtitle,
+      summary: summary.trim().isNotEmpty ? summary.trim() : subtitle,
+      category: category,
+      difficulty: difficulty,
+      coverAsset: coverAsset,
+      author: author,
+      wordCount: wordCount,
+      estimatedMinutes: estimatedMinutes,
+      paragraphs: paragraphs,
+      isCached: true,
+      publishedAt: publishedAt,
+      updatedAt: now.millisecondsSinceEpoch,
+    );
+
+    await db.transaction((txn) async {
+      await txn.insert('articles', {
+        'id': article.id,
+        'title': article.title,
+        'subtitle': article.subtitle,
+        'summary': article.summary,
+        'category': article.category,
+        'difficulty': article.difficulty,
+        'cover_asset': article.coverAsset,
+        'author': article.author,
+        'word_count': article.wordCount,
+        'estimated_minutes': article.estimatedMinutes,
+        'paragraphs_json': jsonEncode(article.paragraphs),
+        'is_cached': 1,
+        'published_at': article.publishedAt,
+        'updated_at': now.millisecondsSinceEpoch,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      await _db.upsertArticleFts(
+        txn,
+        articleId: article.id,
+        title: article.title,
+        subtitle: article.subtitle,
+        summary: article.summary,
+        paragraphs: article.paragraphs,
+      );
+    });
+
+    invalidateCatalogCache();
+    _db.bumpRevision();
+    return article;
+  }
+
+  /// Updates article CEFR difficulty & executive summary after GLM enrichment.
+  Future<void> updateArticleAiMetadata({
+    required String articleId,
+    required String difficulty,
+    required String summary,
+  }) async {
+    final db = await _db.database;
+    final rows = await db.query(
+      'articles',
+      where: 'id = ?',
+      whereArgs: [articleId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return;
+    final existing = Article.fromDb(rows.first);
+    await db.transaction((txn) async {
+      await txn.update(
+        'articles',
+        {
+          'difficulty': difficulty,
+          'summary': summary,
+          'updated_at': DateTime.now().millisecondsSinceEpoch,
+        },
+        where: 'id = ?',
+        whereArgs: [articleId],
+      );
+      await _db.upsertArticleFts(
+        txn,
+        articleId: existing.id,
+        title: existing.title,
+        subtitle: existing.subtitle,
+        summary: summary,
+        paragraphs: existing.paragraphs,
+      );
+    });
+    invalidateCatalogCache();
+    _db.bumpRevision();
   }
 
   /// Counts consecutive calendar days with reading activity up to today (or yesterday).

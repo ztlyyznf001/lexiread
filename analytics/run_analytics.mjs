@@ -67,6 +67,13 @@ function seedDemoAnalyticsDb() {
     ['e22', 'article_open', 'u1', 'd1', 's5', '1.0.0', 'ios', 'offline', now - 3590000, { article_id: 'art_day_01', category: 'daily', difficulty: 'A2', source: 'list', is_offline_hit: 1 }],
     ['e23', 'read_duration', 'u1', 'd1', 's5', '1.0.0', 'ios', 'offline', now - 3400000, { article_id: 'art_day_01', duration_ms: 190000, max_scroll_depth: 0.84, current_depth: 0.84 }],
     ['e24', 'article_list_expose', 'u1', 'd1', 's5', '1.0.0', 'ios', 'offline', now - 3300000, { article_id: 'art_day_02', category: 'daily', difficulty: 'A2', position: 1, visible_ratio: 0.72, dwell_ms: 680 }],
+
+    // AI Inference & Quiz comprehension telemetry
+    ['e25', 'ai_inference', 'u1', 'd1', 's1', '1.0.0', 'ios', 'wifi', now - 4 * day + 16000, { feature: 'word_explain', model: 'glm-4-flash', source: 'glm_server', cache_hit: 0, latency_ms: 480, total_tokens: 185, fallback_used: 0, article_id: 'art_tech_01' }],
+    ['e26', 'ai_inference', 'u1', 'd1', 's1', '1.0.0', 'ios', 'offline', now - 4 * day + 24000, { feature: 'word_explain', model: 'glm-4-flash', source: 'glm_server', cache_hit: 1, latency_ms: 2, total_tokens: 0, fallback_used: 0, article_id: 'art_tech_01' }],
+    ['e27', 'ai_inference', 'u1', 'd1', 's3', '1.0.0', 'ios', 'wifi', now - 2 * day + 5000, { feature: 'article_enrich', model: 'glm-4-flash', source: 'glm_server', cache_hit: 0, latency_ms: 1420, total_tokens: 860, fallback_used: 0, article_id: 'art_biz_03' }],
+    ['e28', 'quiz_submit', 'u1', 'd1', 's1', '1.0.0', 'ios', 'offline', now - 4 * day + 260000, { article_id: 'art_tech_01', difficulty: 'B2', score: 3, total_questions: 3, passed: 1, duration_ms: 34000, source: 'glm_server' }],
+    ['e29', 'quiz_submit', 'u1', 'd1', 's4', '1.0.0', 'ios', 'wifi', now - 1 * day + 320000, { article_id: 'art_cul_01', difficulty: 'B1', score: 2, total_questions: 3, passed: 1, duration_ms: 29000, source: 'offline_rule' }],
   ];
 
   for (const e of sampleEvents) {
@@ -183,6 +190,39 @@ const QUERIES = [
       LEFT JOIN finishes f ON f.article_id = o.article_id
       GROUP BY o.difficulty
       ORDER BY o.difficulty ASC;
+    `,
+  },
+  {
+    title: 'Query 4: GLM AI 缓存命中率、Token 成本与阅读理解测验达标率',
+    sql: `
+      WITH ai_perf AS (
+        SELECT
+          json_extract(payload_json, '$.feature') AS dimension,
+          COUNT(*) AS total_calls,
+          ROUND(100.0 * SUM(CASE WHEN json_extract(payload_json, '$.cache_hit') = 1 THEN 1 ELSE 0 END) / COUNT(*), 1) AS cache_hit_pct,
+          ROUND(AVG(CAST(json_extract(payload_json, '$.latency_ms') AS REAL)), 1) AS avg_latency_ms,
+          COALESCE(SUM(CAST(json_extract(payload_json, '$.total_tokens') AS INTEGER)), 0) AS total_tokens,
+          NULL AS quiz_pass_pct
+        FROM analytics_events
+        WHERE event_name = 'ai_inference'
+        GROUP BY dimension
+      ),
+      quiz_perf AS (
+        SELECT
+          'quiz_' || COALESCE(json_extract(payload_json, '$.difficulty'), 'unknown') AS dimension,
+          COUNT(*) AS total_calls,
+          NULL AS cache_hit_pct,
+          ROUND(AVG(CAST(json_extract(payload_json, '$.duration_ms') AS REAL)), 1) AS avg_latency_ms,
+          0 AS total_tokens,
+          ROUND(100.0 * SUM(CASE WHEN json_extract(payload_json, '$.passed') = 1 THEN 1 ELSE 0 END) / COUNT(*), 1) AS quiz_pass_pct
+        FROM analytics_events
+        WHERE event_name = 'quiz_submit'
+        GROUP BY dimension
+      )
+      SELECT * FROM ai_perf
+      UNION ALL
+      SELECT * FROM quiz_perf
+      ORDER BY dimension ASC;
     `,
   },
 ];

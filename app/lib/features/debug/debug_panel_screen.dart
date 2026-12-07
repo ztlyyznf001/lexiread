@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
 import '../../app/theme.dart';
+import '../../core/ai/glm_key_store.dart';
 import '../../core/db/models.dart';
 import '../../core/network/network_state.dart';
 import '../insights/insights_repository.dart';
@@ -23,8 +24,11 @@ class DebugPanelScreen extends ConsumerStatefulWidget {
 
 class _DebugPanelScreenState extends ConsumerState<DebugPanelScreen> {
   late final TextEditingController _urlCtrl;
+  final TextEditingController _glmKeyCtrl = TextEditingController();
   List<SqlReportTable> _sqlReports = const [];
   bool _runningSql = false;
+  bool _testingGlm = false;
+  String? _glmProbeResult;
 
   @override
   void initState() {
@@ -35,6 +39,7 @@ class _DebugPanelScreenState extends ConsumerState<DebugPanelScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(analyticsServiceProvider).refreshStats();
       ref.read(syncEngineProvider).refreshPendingCount();
+      ref.read(aiServiceProvider).refreshConfig();
       _runSqlReports();
     });
   }
@@ -61,6 +66,7 @@ class _DebugPanelScreenState extends ConsumerState<DebugPanelScreen> {
   @override
   void dispose() {
     _urlCtrl.dispose();
+    _glmKeyCtrl.dispose();
     super.dispose();
   }
 
@@ -72,6 +78,7 @@ class _DebugPanelScreenState extends ConsumerState<DebugPanelScreen> {
     final netCtrl = ref.read(networkProvider.notifier);
     final analytics = ref.watch(analyticsServiceProvider);
     final syncEngine = ref.watch(syncEngineProvider);
+    final ai = ref.watch(aiServiceProvider);
     final perf = ref.watch(performanceMonitorProvider);
     final auth = ref.watch(authProvider);
     final authRepo = ref.read(authRepositoryProvider);
@@ -236,6 +243,152 @@ class _DebugPanelScreenState extends ConsumerState<DebugPanelScreen> {
                     color: palette.inkMuted,
                   ),
                 ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // 1b. Zhipu GLM AI Dual-Channel & Keychain Settings
+          _card(
+            palette,
+            title: '智谱 GLM AI 引擎配置（双通道 · Keychain 存储）',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '当前路由：${ai.activeChannelSummary}',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: palette.inkPrimary,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '个人直连 Key（原生 Keychain）：${ai.maskedDirectKey} · 模型：${ai.activeModel}',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontFamily: 'Courier',
+                    color: palette.inkMuted,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: GlmKeyStore.recommendedModels.map((m) {
+                    final selected = ai.activeModel == m;
+                    return ChoiceChip(
+                      label: Text(m),
+                      selected: selected,
+                      selectedColor: palette.accentSoft,
+                      labelStyle: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        fontFamily: 'Courier',
+                        color: selected ? palette.accent : palette.inkSecondary,
+                      ),
+                      onSelected: (_) => ai.setModel(m),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        key: const Key('debug_glm_key_field'),
+                        controller: _glmKeyCtrl,
+                        obscureText: true,
+                        style: const TextStyle(fontSize: 13),
+                        decoration: const InputDecoration(
+                          labelText: '个人智谱 API Key（可选，用于免后端直连）',
+                          hintText: '留空则优先走 Node 后端或离线兜底',
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      key: const Key('debug_glm_save_btn'),
+                      onPressed: () async {
+                        await ai.saveDirectApiKey(_glmKeyCtrl.text);
+                        _glmKeyCtrl.clear();
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('GLM API Key 已加密写入本机 Keychain'),
+                            ),
+                          );
+                        }
+                      },
+                      child: const Text('保存'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        key: const Key('debug_glm_test_btn'),
+                        onPressed: _testingGlm
+                            ? null
+                            : () async {
+                                setState(() {
+                                  _testingGlm = true;
+                                  _glmProbeResult = null;
+                                });
+                                final res = await ai.testGlmConnection();
+                                if (mounted) {
+                                  setState(() {
+                                    _testingGlm = false;
+                                    _glmProbeResult = res.message;
+                                  });
+                                }
+                              },
+                        icon: _testingGlm
+                            ? const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.bolt_rounded, size: 17),
+                        label: const Text('测试 GLM 连通性'),
+                      ),
+                    ),
+                    if (ai.hasDirectKey) ...[
+                      const SizedBox(width: 8),
+                      TextButton(
+                        onPressed: () async {
+                          await ai.clearDirectApiKey();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('已清除本机 GLM Key')),
+                            );
+                          }
+                        },
+                        child: Text(
+                          '清除 Key',
+                          style: TextStyle(color: palette.danger),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                if (_glmProbeResult != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _glmProbeResult!,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: palette.inkSecondary,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -425,7 +578,7 @@ class _DebugPanelScreenState extends ConsumerState<DebugPanelScreen> {
           // 4. Live On-Device SQL Analytics Runner (mirrors analytics/queries.sql)
           _card(
             palette,
-            title: '实时执行 3 条分析 SQL 报表（本地 SQLite）',
+            title: '实时执行 4 条分析 SQL 报表（含 GLM 缓存与测验）',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

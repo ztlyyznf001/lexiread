@@ -4,6 +4,10 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:lexiread/core/ai/ai_models.dart';
+import 'package:lexiread/core/ai/ai_service.dart';
+import 'package:lexiread/core/ai/glm_key_store.dart';
+import 'package:lexiread/core/ai/readability_grader.dart';
 import 'package:lexiread/core/analytics/analytics_rules.dart';
 import 'package:lexiread/core/analytics/analytics_schema.dart';
 import 'package:lexiread/core/analytics/analytics_service.dart';
@@ -63,6 +67,7 @@ class _StubTransport implements AnalyticsTransport {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   sqfliteFfiInit();
 
   group('TokenService (Offline Mock JWT)', () {
@@ -468,7 +473,7 @@ void main() {
     );
 
     test(
-      'InsightsRepository.runLiveSqlReports executes all 3 analytical queries',
+      'InsightsRepository.runLiveSqlReports executes all 4 analytical queries including GLM/Quiz',
       () async {
         final prefs = await SharedPreferences.getInstance();
         final appDb = AppDatabase(
@@ -516,18 +521,163 @@ void main() {
           'total_read_seconds': 45,
           'word_collected_count': 1,
         });
+        await service.track(AnalyticsEventName.aiInference, {
+          'feature': 'word_explain',
+          'model': 'glm-4-flash',
+          'source': 'glm_direct',
+          'cache_hit': false,
+          'latency_ms': 380,
+          'total_tokens': 195,
+          'fallback_used': false,
+          'article_id': 'art_tech_01',
+        });
+        await service.track(AnalyticsEventName.quizSubmit, {
+          'article_id': 'art_tech_01',
+          'difficulty': 'B2',
+          'score': 3,
+          'total_questions': 3,
+          'passed': true,
+          'duration_ms': 28000,
+          'source': 'glm_direct',
+        });
         await service.flushWriteBuffer();
 
         final insightsRepo = InsightsRepository(db: appDb);
         final reports = await insightsRepo.runLiveSqlReports();
-        expect(reports.length, 3);
+        expect(reports.length, 4);
         expect(reports[0].rows, isNotEmpty);
         expect(reports[1].rows, isNotEmpty);
         expect(reports[2].rows, isNotEmpty);
+        expect(reports[3].rows, isNotEmpty);
         expect(reports[1].columns, contains('finish_rate_pct'));
         expect(reports[2].columns, contains('offline_hit_pct'));
+        expect(reports[3].columns, contains('quiz_pass_pct'));
 
         service.dispose();
+        await appDb.close();
+      },
+    );
+
+    test(
+      'Zhipu GLM AiAssistantService routes via Keychain key, caches in SQLite v4 & degrades offline',
+      () async {
+        final prefs = await SharedPreferences.getInstance();
+        final appDb = AppDatabase(
+          customDbPath: p.join(tempDir.path, 'glm_ai.db'),
+          customFactory: databaseFactoryFfi,
+        );
+        final analytics = AnalyticsService(
+          db: appDb,
+          prefs: prefs,
+          readNetwork: () =>
+              const NetworkConfigState(simulatedAirplaneMode: true),
+          transport: _StubTransport(),
+          startPeriodicTimer: false,
+        );
+        final keyStore = GlmKeyStore(prefs: prefs);
+        await keyStore.saveApiKey('zhipu_demo_personal_key');
+
+        int glmCalls = 0;
+        var netState = const NetworkConfigState(
+          simulatedAirplaneMode: false,
+          transportMode: SyncTransportMode.mock,
+        );
+        final mockHttp = MockClient((req) async {
+          glmCalls++;
+          expect(
+            req.headers['Authorization'],
+            'Bearer zhipu_demo_personal_key',
+          );
+          final body = jsonDecode(req.body) as Map<String, dynamic>;
+          expect(body['response_format']['type'], 'json_object');
+          return http.Response.bytes(
+            utf8.encode(
+              jsonEncode({
+                'model': 'glm-4-flash',
+                'usage': {'total_tokens': 160},
+                'choices': [
+                  {
+                    'message': {
+                      'content': jsonEncode({
+                        'contextual_meaning_zh': '务实且可落地的（工程语境）',
+                        'contextual_meaning_en': 'practical and realistic',
+                        'grammar_note': '形容词作前置定语修饰 alternative。',
+                        'collocations': ['pragmatic alternative'],
+                        'memory_tip': '词根 pragma 表示实务。',
+                      }),
+                    },
+                  },
+                ],
+              }),
+            ),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        });
+
+        final ai = AiAssistantService(
+          db: appDb,
+          keyStore: keyStore,
+          readNetwork: () => netState,
+          readJwt: () => 'jwt_demo',
+          analytics: analytics,
+          httpClient: mockHttp,
+        );
+
+        const localLookup = DictionaryLookupResult(
+          entry: DictionaryEntry(
+            word: 'pragmatic',
+            phonetic: '/præɡˈmæt.ɪk/',
+            partOfSpeech: 'adj.',
+            meaningZh: '务实的',
+            meaningEn: 'practical',
+            exampleSentence: 'A pragmatic design.',
+          ),
+          matchedLemma: 'pragmatic',
+          isFromBundledDict: true,
+        );
+
+        // 1st call hits GLM direct API and caches in SQLite v4
+        final r1 = await ai.explainWordInContext(
+          rawWord: 'pragmatic',
+          contextSentence: 'Local-first apps offer a pragmatic alternative.',
+          articleId: 'art_tech_01',
+          articleTitle: 'Local-First Software',
+          localLookup: localLookup,
+        );
+        expect(r1.source, AiProviderSource.glmDirect);
+        expect(r1.fromCache, isFalse);
+        expect(r1.totalTokens, 160);
+        expect(glmCalls, 1);
+
+        // 2nd identical lookup hits SQLite v4 cache with 0 network calls (even offline!)
+        netState = const NetworkConfigState(simulatedAirplaneMode: true);
+        final r2 = await ai.explainWordInContext(
+          rawWord: 'pragmatic',
+          contextSentence: 'Local-first apps offer a pragmatic alternative.',
+          articleId: 'art_tech_01',
+          articleTitle: 'Local-First Software',
+          localLookup: localLookup,
+        );
+        expect(r2.fromCache, isTrue);
+        expect(r2.contextualMeaningZh, r1.contextualMeaningZh);
+        expect(glmCalls, 1);
+
+        // Hybrid ReadabilityGrader distinguishes simple vs complex prose deterministically
+        final simple = ReadabilityGrader.analyze([
+          'The sun is up. We walk to the park and drink warm tea with friends.',
+        ]);
+        final academic = ReadabilityGrader.analyze([
+          'Asynchronous distributed architectures systematically amortize cryptographic verification overhead across heterogeneous computational environments while preserving deterministic eventual consistency guarantees.',
+        ]);
+        expect(
+          academic.fleschKincaidGrade,
+          greaterThan(simple.fleschKincaidGrade),
+        );
+        expect(simple.suggestedCefr, anyOf('A2', 'B1'));
+        expect(academic.suggestedCefr, anyOf('B2', 'C1'));
+
+        analytics.dispose();
         await appDb.close();
       },
     );

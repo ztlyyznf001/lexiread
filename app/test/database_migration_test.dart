@@ -28,7 +28,7 @@ void main() {
   });
 
   test(
-    'SQLite v1 -> v2 -> v3 migration preserves data and creates rollup, FTS5 & search_history',
+    'SQLite v1 -> v2 -> v3 -> v4 migration preserves data and creates rollup, FTS5 & AI cache tables',
     () async {
       final dbPath = p.join(tempDir.path, 'migration.db');
 
@@ -64,15 +64,15 @@ void main() {
       expect(tablesV2.length, 1);
       await v2Db.close();
 
-      // Step 3: Re-open at v3 and verify lossless upgrade + FTS5 + search_history
-      final v3Db = AppDatabase(
+      // Step 3: Re-open at v4 (crossing v3 + v4) and verify lossless upgrade
+      final v4Db = AppDatabase(
         customDbPath: dbPath,
         customFactory: databaseFactoryFfi,
-        targetVersion: 3,
+        targetVersion: 4,
       );
-      final rawV3 = await v3Db.database;
+      final rawV4 = await v4Db.database;
 
-      final users = await rawV3.query(
+      final users = await rawV4.query(
         'users',
         where: 'id = ?',
         whereArgs: ['u_mig'],
@@ -80,17 +80,17 @@ void main() {
       expect(users.length, 1);
       expect(users.first['email'], 'mig@lexiread.app');
 
-      final tablesV3 = await rawV3.rawQuery(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('daily_reading_stats', 'search_history', 'articles_fts')",
+      final tablesV4 = await rawV4.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('daily_reading_stats', 'search_history', 'articles_fts', 'ai_word_cache', 'article_ai_enrichments')",
       );
-      expect(tablesV3.length, 3);
+      expect(tablesV4.length, 5);
 
-      final indexes = await rawV3.rawQuery(
-        "SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('idx_events_name_ts', 'idx_progress_completed', 'idx_search_history_recent')",
+      final indexes = await rawV4.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('idx_events_name_ts', 'idx_progress_completed', 'idx_search_history_recent', 'idx_ai_word_cache_created')",
       );
-      expect(indexes.length, 3);
+      expect(indexes.length, 4);
 
-      await v3Db.close();
+      await v4Db.close();
     },
   );
 
@@ -259,6 +259,36 @@ void main() {
       await repo.clearSearchHistory('u_test');
       history = await repo.fetchSearchHistory('u_test');
       expect(history, isEmpty);
+
+      // Custom article import immediately indexes into FTS5 and supports AI metadata update
+      final imported = await repo.importCustomArticle(
+        title: 'Quantum Mesh Networks for Readers',
+        category: 'tech',
+        difficulty: 'B2',
+        summary: 'Initial summary',
+        paragraphs: [
+          'Quantum mesh relays reduce tail latency across disconnected neighborhoods.',
+        ],
+        wordCount: 10,
+        estimatedMinutes: 1,
+      );
+      final customHits = await repo.searchArticles(
+        userId: 'u_test',
+        rawQuery: 'Quantum',
+      );
+      expect(customHits.any((h) => h.item.article.id == imported.id), isTrue);
+
+      await repo.updateArticleAiMetadata(
+        articleId: imported.id,
+        difficulty: 'C1',
+        summary: 'GLM calibrated C1 summary',
+      );
+      final fetched = await repo.fetchArticleById(
+        userId: 'u_test',
+        articleId: imported.id,
+      );
+      expect(fetched?.article.difficulty, 'C1');
+      expect(fetched?.article.summary, 'GLM calibrated C1 summary');
 
       await appDb.close();
     },
