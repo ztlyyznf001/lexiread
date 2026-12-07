@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAppServer } from '../src/index.mjs';
 
-async function startTestServer() {
-  const { server, db } = createAppServer({ dbPath: ':memory:' });
+async function startTestServer(opts = {}) {
+  const { server, db } = createAppServer({ dbPath: ':memory:', ...opts });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address();
   const baseUrl = `http://127.0.0.1:${port}`;
@@ -307,6 +307,143 @@ test('Analytics batch endpoint enforces strict event_id idempotency', async () =
     const b2 = await r2.json();
     assert.equal(b2.accepted, 0);
     assert.equal(b2.duplicates, 2);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('GLM AI BFF endpoints enforce JWT auth, validate JSON & serve SQLite cache', async () => {
+  let upstreamCalls = 0;
+  let capturedAuth = '';
+  const mockGlmFetch = async (_url, init) => {
+    upstreamCalls++;
+    capturedAuth = init.headers.Authorization;
+    const reqBody = JSON.parse(init.body);
+    assert.equal(reqBody.response_format.type, 'json_object');
+    const isWord = reqBody.messages[1].content.startsWith('Word:');
+    const content = isWord
+      ? JSON.stringify({
+          contextual_meaning_zh: '在离线架构语境下指“务实可落地的”',
+          contextual_meaning_en: 'sensible and practical in real engineering trade-offs',
+          grammar_note: '形容词作定语，修饰 alternative。',
+          collocations: ['pragmatic alternative', 'pragmatic approach'],
+          memory_tip: '联想 practice（实践），强调以实用为导向。',
+        })
+      : JSON.stringify({
+          summary_zh: '本文介绍本地优先架构在移动端的落地实践。',
+          takeaways: ['本地 SQLite 保障零等待响应', '冲突合并保证离线安全', '埋点闭环量化体验'],
+          cefr_level: 'B2',
+          cefr_rationale: '句式包含复合从句与架构术语，契合 B2 中高级水平。',
+          quiz: [
+            {
+              question: 'What is the main advantage of local-first apps?',
+              options: ['Zero latency offline reads', 'No storage needed', 'Only works on Wi-Fi', 'Removes UI animations'],
+              answer_index: 0,
+              explanation: '首段强调本地优先可实现毫秒级离线读写。',
+              evidence_paragraph_index: 99, // out-of-range on purpose to verify sanitization clamp
+              skill_type: 'main_idea',
+            },
+          ],
+        });
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        model: 'glm-4-flash',
+        usage: { total_tokens: 210 },
+        choices: [{ message: { content } }],
+      }),
+    };
+  };
+
+  // 1. Without API key -> status reports configured:false & endpoint returns 503 fallback hint
+  const noKeySrv = await startTestServer({ glmApiKey: '' });
+  try {
+    const statusResp = await fetch(`${noKeySrv.baseUrl}/api/ai/status`);
+    const statusJson = await statusResp.json();
+    assert.equal(statusJson.configured, false);
+
+    const login = await fetch(`${noKeySrv.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'reader@lexiread.app', password: 'Lexi1234!' }),
+    });
+    const { token } = await login.json();
+
+    const unauth = await fetch(`${noKeySrv.baseUrl}/api/ai/word-explain`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ word: 'pragmatic' }),
+    });
+    assert.equal(unauth.status, 401);
+
+    const noKeyResp = await fetch(`${noKeySrv.baseUrl}/api/ai/word-explain`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ word: 'pragmatic', context_sentence: 'A pragmatic choice.' }),
+    });
+    assert.equal(noKeyResp.status, 503);
+    const noKeyBody = await noKeyResp.json();
+    assert.equal(noKeyBody.fallback_recommended, true);
+  } finally {
+    await noKeySrv.close();
+  }
+
+  // 2. With GLM API key -> proxies to GLM, validates & caches in SQLite
+  const srv = await startTestServer({
+    glmApiKey: 'zhipu_test_secret_key',
+    glmModel: 'glm-4-flash',
+    fetchImpl: mockGlmFetch,
+  });
+  try {
+    const login = await fetch(`${srv.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'reader@lexiread.app', password: 'Lexi1234!' }),
+    });
+    const { token } = await login.json();
+    const headers = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    };
+
+    const w1 = await fetch(`${srv.baseUrl}/api/ai/word-explain`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ word: 'pragmatic', context_sentence: 'A pragmatic choice.' }),
+    });
+    assert.equal(w1.status, 200);
+    const wb1 = await w1.json();
+    assert.equal(wb1.cache_hit, false);
+    assert.equal(wb1.total_tokens, 210);
+    assert.equal(capturedAuth, 'Bearer zhipu_test_secret_key');
+
+    // Second identical lookup serves from SQLite cache with 0 upstream calls
+    const w2 = await fetch(`${srv.baseUrl}/api/ai/word-explain`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ word: 'pragmatic', context_sentence: 'A pragmatic choice.' }),
+    });
+    const wb2 = await w2.json();
+    assert.equal(wb2.cache_hit, true);
+    assert.equal(upstreamCalls, 1);
+
+    // Article analysis clamps out-of-range evidence_paragraph_index safely to paragraphs.length - 1 (1)
+    const a1 = await fetch(`${srv.baseUrl}/api/ai/analyze-article`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        article_id: 'art_custom_01',
+        title: 'Local-First Mobile Engineering',
+        paragraphs: ['Paragraph zero.', 'Paragraph one.'],
+        baseline_cefr: 'B2',
+        baseline_fk_grade: 10.4,
+      }),
+    });
+    assert.equal(a1.status, 200);
+    const ab1 = await a1.json();
+    assert.equal(ab1.data.cefr_level, 'B2');
+    assert.equal(ab1.data.quiz[0].evidence_paragraph_index, 1);
   } finally {
     await srv.close();
   }

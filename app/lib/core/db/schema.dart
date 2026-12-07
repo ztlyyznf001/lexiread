@@ -1,13 +1,15 @@
 /// SQLite schema definitions and ordered versioned migrations.
 ///
-/// Current schema version is [kCurrentDbVersion] (v3):
+/// Current schema version is [kCurrentDbVersion] (v4):
 /// - v1: Core 6 tables (`users`, `articles`, `reading_progress`, `vocabulary`,
 ///       `analytics_events`, `sync_outbox`) + operational indexes.
 /// - v2: Adds `daily_reading_stats` rollup table + analytical composite indexes
 ///       for fast 7-day trend & funnel queries without full table scans.
 /// - v3: Adds `articles_fts` (SQLite FTS5 virtual table) for sub-millisecond
 ///       offline full-text search + `search_history` table.
-const int kCurrentDbVersion = 3;
+/// - v4: Adds `ai_word_cache` & `article_ai_enrichments` for persistent offline-first
+///       GLM contextual word explanations, summaries, hybrid CEFR grading & quizzes.
+const int kCurrentDbVersion = 4;
 
 const List<String> kSchemaV1Statements = [
   '''
@@ -161,4 +163,40 @@ const List<String> kSchemaV3MigrationStatements = [
   )
   ''',
   'CREATE INDEX IF NOT EXISTS idx_search_history_recent ON search_history (user_id, searched_at DESC)',
+];
+
+const List<String> kSchemaV4MigrationStatements = [
+  '''
+  CREATE TABLE IF NOT EXISTS ai_word_cache (
+    word_normalized TEXT NOT NULL,
+    context_hash TEXT NOT NULL,
+    raw_word TEXT NOT NULL,
+    context_sentence TEXT NOT NULL,
+    contextual_meaning_zh TEXT NOT NULL,
+    contextual_meaning_en TEXT NOT NULL,
+    grammar_note TEXT NOT NULL,
+    collocations_json TEXT NOT NULL,
+    memory_tip TEXT NOT NULL,
+    model TEXT NOT NULL,
+    source TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (word_normalized, context_hash)
+  )
+  ''',
+  '''
+  CREATE TABLE IF NOT EXISTS article_ai_enrichments (
+    article_id TEXT PRIMARY KEY,
+    summary_zh TEXT NOT NULL,
+    takeaways_json TEXT NOT NULL,
+    cefr_level TEXT NOT NULL,
+    cefr_rationale TEXT NOT NULL,
+    flesch_kincaid_grade REAL NOT NULL,
+    quiz_json TEXT NOT NULL,
+    model TEXT NOT NULL,
+    source TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE
+  )
+  ''',
+  'CREATE INDEX IF NOT EXISTS idx_ai_word_cache_created ON ai_word_cache (created_at DESC)',
 ];

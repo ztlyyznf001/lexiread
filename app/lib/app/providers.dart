@@ -2,6 +2,8 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/ai/ai_service.dart';
+import '../core/ai/glm_key_store.dart';
 import '../core/analytics/analytics_service.dart';
 import '../core/analytics/performance_monitor.dart';
 import '../core/db/app_database.dart';
@@ -40,6 +42,22 @@ final dictionaryServiceProvider = Provider<DictionaryService>(
 final offlineTtsServiceProvider = Provider<OfflineTtsService>(
   (ref) => OfflineTtsService(),
 );
+
+final glmKeyStoreProvider = Provider<GlmKeyStore>(
+  (ref) => GlmKeyStore(prefs: ref.watch(sharedPreferencesProvider)),
+);
+
+final aiServiceProvider = ChangeNotifierProvider<AiAssistantService>((ref) {
+  final service = AiAssistantService(
+    db: ref.watch(appDatabaseProvider),
+    keyStore: ref.watch(glmKeyStoreProvider),
+    readNetwork: () => ref.read(networkProvider),
+    readJwt: () => ref.read(authProvider).user?.accessToken,
+    analytics: ref.read(analyticsServiceProvider),
+  );
+  service.refreshConfig();
+  return service;
+});
 
 /// Reader typography & theme preferences persisted in SharedPreferences.
 class ReaderPreferencesNotifier extends StateNotifier<ReaderPreferences> {

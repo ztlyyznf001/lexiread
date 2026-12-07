@@ -75,6 +75,11 @@ class AppDatabase {
                 await txn.execute(sql);
               }
             }
+            if (version >= 4) {
+              for (final sql in kSchemaV4MigrationStatements) {
+                await txn.execute(sql);
+              }
+            }
           });
         },
         onUpgrade: (db, oldVersion, newVersion) async {
@@ -89,6 +94,11 @@ class AppDatabase {
                 await txn.execute(sql);
               }
               await _rebuildFtsIndexInTxn(txn);
+            }
+            if (oldVersion < 4 && newVersion >= 4) {
+              for (final sql in kSchemaV4MigrationStatements) {
+                await txn.execute(sql);
+              }
             }
           });
         },
@@ -573,6 +583,29 @@ class AppDatabase {
       ],
     );
     _dataRevision++;
+  }
+
+  /// Keeps `articles_fts` synchronized when importing or updating a custom article.
+  Future<void> upsertArticleFts(
+    DatabaseExecutor executor, {
+    required String articleId,
+    required String title,
+    required String subtitle,
+    required String summary,
+    required List<String> paragraphs,
+  }) async {
+    await executor.delete(
+      'articles_fts',
+      where: 'article_id = ?',
+      whereArgs: [articleId],
+    );
+    await executor.insert('articles_fts', {
+      'article_id': articleId,
+      'title': title,
+      'subtitle': subtitle,
+      'summary': summary,
+      'body': paragraphs.join(' '),
+    });
   }
 
   Future<void> _rebuildFtsIndexInTxn(Transaction txn) async {

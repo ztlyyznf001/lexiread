@@ -152,6 +152,14 @@ function initDatabase(dbPath) {
       received_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_srv_events_name_ts ON analytics_events (event_name, ts DESC);
+
+    CREATE TABLE IF NOT EXISTS ai_cache (
+      cache_key TEXT PRIMARY KEY,
+      feature TEXT NOT NULL,
+      response_json TEXT NOT NULL,
+      model TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
   `);
 
   // Pre-compile all SQL statements once at startup (eliminates per-request SQL parsing overhead)
@@ -222,6 +230,15 @@ function initDatabase(dbPath) {
     analyticsSummary: db.prepare(
       'SELECT event_name, COUNT(*) AS cnt FROM analytics_events GROUP BY event_name ORDER BY cnt DESC',
     ),
+    getAiCache: db.prepare('SELECT * FROM ai_cache WHERE cache_key = ?'),
+    upsertAiCache: db.prepare(`
+      INSERT INTO ai_cache (cache_key, feature, response_json, model, created_at)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(cache_key) DO UPDATE SET
+        response_json = excluded.response_json,
+        model = excluded.model,
+        created_at = excluded.created_at
+    `),
   };
 
   // Seed default Demo account idempotently
@@ -375,7 +392,112 @@ function sendJson(res, status, data) {
   res.end(payload);
 }
 
-export function createAppServer({ dbPath = ':memory:' } = {}) {
+const VALID_CEFR_LEVELS = new Set(['A2', 'B1', 'B2', 'C1']);
+
+function extractJsonObject(rawContent) {
+  const trimmed = String(rawContent || '').trim();
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fenced ? fenced[1].trim() : trimmed;
+  try {
+    return JSON.parse(candidate);
+  } catch {
+    const start = candidate.indexOf('{');
+    const end = candidate.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      return JSON.parse(candidate.slice(start, end + 1));
+    }
+    throw new Error('GLM returned non-JSON content');
+  }
+}
+
+async function callZhipuGlm({
+  apiKey,
+  baseUrl,
+  model,
+  messages,
+  temperature = 0.2,
+  fetchImpl = globalThis.fetch,
+}) {
+  const resp = await fetchImpl(baseUrl, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model,
+      messages,
+      temperature,
+      response_format: { type: 'json_object' },
+    }),
+  });
+  if (!resp.ok) {
+    const errBody = await resp.text();
+    throw new Error(`GLM HTTP ${resp.status}: ${errBody.slice(0, 240)}`);
+  }
+  const body = await resp.json();
+  const rawText = body?.choices?.[0]?.message?.content;
+  if (!rawText) {
+    throw new Error('GLM response missing choices[0].message.content');
+  }
+  const parsed = extractJsonObject(rawText);
+  const totalTokens = Number(body?.usage?.total_tokens || 0);
+  return { data: parsed, totalTokens, model: body?.model || model };
+}
+
+function sanitizeArticleEnrichment(raw, { paragraphs, baselineCefr, baselineFk }) {
+  const maxParaIdx = Math.max(0, paragraphs.length - 1);
+  const cefrRaw = String(raw?.cefr_level || baselineCefr || 'B1').toUpperCase();
+  const cefrLevel = VALID_CEFR_LEVELS.has(cefrRaw)
+    ? cefrRaw
+    : VALID_CEFR_LEVELS.has(baselineCefr)
+      ? baselineCefr
+      : 'B1';
+
+  const takeaways = Array.isArray(raw?.takeaways)
+    ? raw.takeaways.map((t) => String(t || '').trim()).filter(Boolean).slice(0, 4)
+    : [];
+
+  const rawQuiz = Array.isArray(raw?.quiz) ? raw.quiz : [];
+  const quiz = rawQuiz.slice(0, 3).map((q, idx) => {
+    const opts = Array.isArray(q?.options)
+      ? q.options.map((o) => String(o || '').trim()).filter(Boolean).slice(0, 4)
+      : [];
+    while (opts.length < 4) opts.push(`Option ${opts.length + 1}`);
+    const ans = Math.min(3, Math.max(0, Number(q?.answer_index ?? 0) | 0));
+    const para = Math.min(
+      maxParaIdx,
+      Math.max(0, Number(q?.evidence_paragraph_index ?? idx) | 0),
+    );
+    return {
+      question: String(q?.question || `Question ${idx + 1}`).trim(),
+      options: opts,
+      answer_index: ans,
+      explanation: String(q?.explanation || '请结合对应原文段落理解。').trim(),
+      evidence_paragraph_index: para,
+      skill_type: String(q?.skill_type || 'comprehension'),
+    };
+  });
+
+  return {
+    summary_zh: String(raw?.summary_zh || '').trim(),
+    takeaways,
+    cefr_level: cefrLevel,
+    cefr_rationale: String(raw?.cefr_rationale || '').trim(),
+    flesch_kincaid_grade: Number(baselineFk || 9.0),
+    quiz,
+  };
+}
+
+export function createAppServer({
+  dbPath = ':memory:',
+  glmApiKey = process.env.ZHIPU_API_KEY || '',
+  glmBaseUrl =
+    process.env.ZHIPU_BASE_URL ||
+    'https://open.bigmodel.cn/api/paas/v4/chat/completions',
+  glmModel = process.env.ZHIPU_MODEL || 'glm-4-flash',
+  fetchImpl = globalThis.fetch,
+} = {}) {
   const { db, stmts } = initDatabase(dbPath);
 
   const server = http.createServer(async (req, res) => {
@@ -614,6 +736,186 @@ export function createAppServer({ dbPath = ':memory:' } = {}) {
       if (req.method === 'GET' && url.pathname === '/api/analytics/summary') {
         const counts = stmts.analyticsSummary.all();
         return sendJson(res, 200, { events_by_name: counts });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/ai/status') {
+        return sendJson(res, 200, {
+          provider: 'zhipu_glm',
+          configured: Boolean(glmApiKey),
+          model: glmModel,
+          endpoint: glmBaseUrl,
+        });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/ai/word-explain') {
+        const claims = authenticateRequest(req);
+        if (!claims) {
+          return sendJson(res, 401, {
+            error: 'Unauthorized: valid Bearer JWT required',
+          });
+        }
+        const body = await readJsonBody(req);
+        const word = String(body.word || '').trim();
+        const contextSentence = String(body.context_sentence || '').trim();
+        const articleTitle = String(body.article_title || '').trim();
+        if (!word) {
+          return sendJson(res, 400, { error: 'Missing word' });
+        }
+
+        const cacheKey = crypto
+          .createHash('sha256')
+          .update(`word::${word.toLowerCase()}::${contextSentence}`)
+          .digest('hex');
+        const cached = stmts.getAiCache.get(cacheKey);
+        if (cached && !body.force_refresh) {
+          return sendJson(res, 200, {
+            ok: true,
+            provider: 'zhipu_glm',
+            model: cached.model,
+            cache_hit: true,
+            total_tokens: 0,
+            data: JSON.parse(cached.response_json),
+          });
+        }
+
+        if (!glmApiKey) {
+          return sendJson(res, 503, {
+            error: 'ZHIPU_API_KEY not configured on server',
+            fallback_recommended: true,
+          });
+        }
+
+        const { data, totalTokens, model } = await callZhipuGlm({
+          apiKey: glmApiKey,
+          baseUrl: glmBaseUrl,
+          model: glmModel,
+          temperature: 0.2,
+          fetchImpl,
+          messages: [
+            {
+              role: 'system',
+              content:
+                'You are an expert bilingual English reading tutor. Return strictly valid JSON with keys: "contextual_meaning_zh" (concise Chinese meaning in this exact sentence), "contextual_meaning_en" (short English definition), "grammar_note" (1 sentence in Chinese on role/usage in this sentence), "collocations" (array of 2-3 natural English phrases), "memory_tip" (1 concise Chinese mnemonic or distinction tip).',
+            },
+            {
+              role: 'user',
+              content: `Word: "${word}"\nArticle: "${articleTitle}"\nSentence: "${contextSentence}"`,
+            },
+          ],
+        });
+
+        const normalized = {
+          contextual_meaning_zh: String(data.contextual_meaning_zh || '').trim(),
+          contextual_meaning_en: String(data.contextual_meaning_en || '').trim(),
+          grammar_note: String(data.grammar_note || '').trim(),
+          collocations: Array.isArray(data.collocations)
+            ? data.collocations.map((c) => String(c).trim()).filter(Boolean).slice(0, 3)
+            : [],
+          memory_tip: String(data.memory_tip || '').trim(),
+        };
+        stmts.upsertAiCache.run(
+          cacheKey,
+          'word_explain',
+          JSON.stringify(normalized),
+          model,
+          Date.now(),
+        );
+        return sendJson(res, 200, {
+          ok: true,
+          provider: 'zhipu_glm',
+          model,
+          cache_hit: false,
+          total_tokens: totalTokens,
+          data: normalized,
+        });
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/ai/analyze-article') {
+        const claims = authenticateRequest(req);
+        if (!claims) {
+          return sendJson(res, 401, {
+            error: 'Unauthorized: valid Bearer JWT required',
+          });
+        }
+        const body = await readJsonBody(req);
+        const articleId = String(body.article_id || 'custom').trim();
+        const title = String(body.title || '').trim();
+        const paragraphs = Array.isArray(body.paragraphs)
+          ? body.paragraphs.map((p) => String(p || '').trim()).filter(Boolean)
+          : [];
+        const baselineCefr = String(body.baseline_cefr || 'B1').toUpperCase();
+        const baselineFk = Number(body.baseline_fk_grade || 9.0);
+        if (paragraphs.length === 0) {
+          return sendJson(res, 400, { error: 'Missing article paragraphs' });
+        }
+
+        const textFingerprint = crypto
+          .createHash('sha256')
+          .update(`article::${articleId}::${paragraphs.join('\n')}`)
+          .digest('hex');
+        const cached = stmts.getAiCache.get(textFingerprint);
+        if (cached && !body.force_refresh) {
+          return sendJson(res, 200, {
+            ok: true,
+            provider: 'zhipu_glm',
+            model: cached.model,
+            cache_hit: true,
+            total_tokens: 0,
+            data: JSON.parse(cached.response_json),
+          });
+        }
+
+        if (!glmApiKey) {
+          return sendJson(res, 503, {
+            error: 'ZHIPU_API_KEY not configured on server',
+            fallback_recommended: true,
+          });
+        }
+
+        const indexedBody = paragraphs
+          .map((p, idx) => `[Paragraph ${idx}] ${p}`)
+          .join('\n\n')
+          .slice(0, 6500);
+
+        const { data, totalTokens, model } = await callZhipuGlm({
+          apiKey: glmApiKey,
+          baseUrl: glmBaseUrl,
+          model: glmModel,
+          temperature: 0.25,
+          fetchImpl,
+          messages: [
+            {
+              role: 'system',
+              content:
+                'You are an English reading curriculum designer. Analyze the numbered paragraphs and return strictly valid JSON with keys: "summary_zh" (2-sentence Chinese executive summary), "takeaways" (array of 3 concise Chinese+English bullet points), "cefr_level" (one of "A2","B1","B2","C1", anchored around the provided readability baseline), "cefr_rationale" (1 sentence in Chinese explaining lexical/syntactic difficulty), and "quiz" (array of exactly 3 multiple-choice English comprehension questions: 1 main_idea, 1 detail, 1 vocab; each item has "question", "options" [4 strings], "answer_index" [0-3], "explanation" [Chinese], "evidence_paragraph_index" [integer paragraph index], "skill_type").',
+            },
+            {
+              role: 'user',
+              content: `Title: ${title}\nBaseline Readability: FK=${baselineFk}, Suggested CEFR=${baselineCefr}\n\n${indexedBody}`,
+            },
+          ],
+        });
+
+        const sanitized = sanitizeArticleEnrichment(data, {
+          paragraphs,
+          baselineCefr,
+          baselineFk,
+        });
+        stmts.upsertAiCache.run(
+          textFingerprint,
+          'analyze_article',
+          JSON.stringify(sanitized),
+          model,
+          Date.now(),
+        );
+        return sendJson(res, 200, {
+          ok: true,
+          provider: 'zhipu_glm',
+          model,
+          cache_hit: false,
+          total_tokens: totalTokens,
+          data: sanitized,
+        });
       }
 
       return sendJson(res, 404, { error: 'Not Found' });
