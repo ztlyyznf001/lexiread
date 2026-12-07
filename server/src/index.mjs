@@ -52,7 +52,13 @@ function initDatabase(dbPath) {
   }
   const db = new DatabaseSync(dbPath);
   if (dbPath !== ':memory:') {
-    db.exec('PRAGMA journal_mode = WAL;');
+    db.exec(`
+      PRAGMA journal_mode = WAL;
+      PRAGMA synchronous = NORMAL;
+      PRAGMA temp_store = MEMORY;
+      PRAGMA cache_size = -16000;
+      PRAGMA mmap_size = 67108864;
+    `);
   }
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
@@ -116,14 +122,79 @@ function initDatabase(dbPath) {
     CREATE INDEX IF NOT EXISTS idx_srv_events_name_ts ON analytics_events (event_name, ts DESC);
   `);
 
-  // Seed default Demo account idempotently
-  const demoExists = db
-    .prepare('SELECT id FROM users WHERE email = ?')
-    .get('reader@lexiread.app');
-  if (!demoExists) {
-    db.prepare(
+  // Pre-compile all SQL statements once at startup (eliminates per-request SQL parsing overhead)
+  const stmts = {
+    countEvents: db.prepare('SELECT COUNT(*) AS cnt FROM analytics_events'),
+    findUserByEmail: db.prepare('SELECT * FROM users WHERE email = ?'),
+    findUserIdByEmail: db.prepare('SELECT id FROM users WHERE email = ?'),
+    insertUser: db.prepare(
       'INSERT INTO users (id, email, password_hash, display_name, created_at) VALUES (?, ?, ?, ?, ?)',
-    ).run(
+    ),
+    getProg: db.prepare(
+      'SELECT * FROM reading_progress WHERE user_id = ? AND article_id = ?',
+    ),
+    upsertProg: db.prepare(`
+      INSERT INTO reading_progress (
+        user_id, article_id, progress_percent, scroll_offset,
+        last_paragraph_index, is_completed, completed_at,
+        total_read_seconds, version, sync_status, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(user_id, article_id) DO UPDATE SET
+        progress_percent = excluded.progress_percent,
+        scroll_offset = excluded.scroll_offset,
+        last_paragraph_index = excluded.last_paragraph_index,
+        is_completed = excluded.is_completed,
+        completed_at = excluded.completed_at,
+        total_read_seconds = excluded.total_read_seconds,
+        version = excluded.version,
+        sync_status = excluded.sync_status,
+        updated_at = excluded.updated_at
+    `),
+    getVocab: db.prepare(
+      'SELECT * FROM vocabulary WHERE user_id = ? AND word_normalized = ? AND article_id = ?',
+    ),
+    upsertVocab: db.prepare(`
+      INSERT INTO vocabulary (
+        id, user_id, word, word_normalized, phonetic, part_of_speech,
+        meaning_zh, meaning_en, example_sentence, article_id,
+        paragraph_index, context_sentence, is_deleted, deleted_at,
+        version, sync_status, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(user_id, word_normalized, article_id) DO UPDATE SET
+        word = excluded.word,
+        phonetic = excluded.phonetic,
+        part_of_speech = excluded.part_of_speech,
+        meaning_zh = excluded.meaning_zh,
+        meaning_en = excluded.meaning_en,
+        example_sentence = excluded.example_sentence,
+        paragraph_index = excluded.paragraph_index,
+        context_sentence = excluded.context_sentence,
+        is_deleted = excluded.is_deleted,
+        deleted_at = excluded.deleted_at,
+        version = excluded.version,
+        sync_status = excluded.sync_status,
+        updated_at = excluded.updated_at
+    `),
+    pullProg: db.prepare(
+      'SELECT * FROM reading_progress WHERE user_id = ? AND updated_at >= ?',
+    ),
+    pullVocab: db.prepare(
+      'SELECT * FROM vocabulary WHERE user_id = ? AND updated_at >= ?',
+    ),
+    insertEvent: db.prepare(`
+      INSERT OR IGNORE INTO analytics_events (
+        event_id, event_name, user_id, device_id, session_id,
+        app_version, platform, network_type, ts, payload_json, received_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `),
+    analyticsSummary: db.prepare(
+      'SELECT event_name, COUNT(*) AS cnt FROM analytics_events GROUP BY event_name ORDER BY cnt DESC',
+    ),
+  };
+
+  // Seed default Demo account idempotently
+  if (!stmts.findUserIdByEmail.get('reader@lexiread.app')) {
+    stmts.insertUser.run(
       'usr_demo_lexiread',
       'reader@lexiread.app',
       hashPassword('Lexi1234!'),
@@ -131,7 +202,24 @@ function initDatabase(dbPath) {
       Date.now(),
     );
   }
-  return db;
+
+  return { db, stmts };
+}
+
+function runInTransaction(db, fn) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const out = fn();
+    db.exec('COMMIT');
+    return out;
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK');
+    } catch (_) {
+      // ignore rollback error
+    }
+    throw err;
+  }
 }
 
 function mergeProgressRow(existing, incoming) {
@@ -173,7 +261,8 @@ function mergeProgressRow(existing, incoming) {
       Number(existing.total_read_seconds || 0),
       Number(incoming.total_read_seconds || 0),
     ),
-    version: Math.max(Number(existing.version || 1), Number(incoming.version || 1)) + 1,
+    version:
+      Math.max(Number(existing.version || 1), Number(incoming.version || 1)) + 1,
     sync_status: 'synced',
     updated_at: Math.max(
       Number(existing.updated_at || 0),
@@ -203,7 +292,8 @@ function mergeVocabRow(existing, incoming) {
   return {
     ...winner,
     id: existing.id,
-    version: Math.max(Number(existing.version || 1), Number(incoming.version || 1)) + 1,
+    version:
+      Math.max(Number(existing.version || 1), Number(incoming.version || 1)) + 1,
     sync_status: 'synced',
     created_at: Math.min(
       Number(existing.created_at || Date.now()),
@@ -219,17 +309,20 @@ function mergeVocabRow(existing, incoming) {
 
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
-    let body = '';
+    const chunks = [];
+    let totalLen = 0;
     req.on('data', (chunk) => {
-      body += chunk;
-      if (body.length > 2 * 1024 * 1024) {
+      totalLen += chunk.length;
+      if (totalLen > 2 * 1024 * 1024) {
         reject(new Error('Payload too large'));
+        return;
       }
+      chunks.push(chunk);
     });
     req.on('end', () => {
-      if (!body.trim()) return resolve({});
+      if (totalLen === 0) return resolve({});
       try {
-        resolve(JSON.parse(body));
+        resolve(JSON.parse(Buffer.concat(chunks, totalLen).toString('utf8')));
       } catch (err) {
         reject(err);
       }
@@ -239,17 +332,19 @@ function readJsonBody(req) {
 }
 
 function sendJson(res, status, data) {
+  const payload = JSON.stringify(data);
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(payload),
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   });
-  res.end(JSON.stringify(data));
+  res.end(payload);
 }
 
 export function createAppServer({ dbPath = ':memory:' } = {}) {
-  const db = initDatabase(dbPath);
+  const { db, stmts } = initDatabase(dbPath);
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -264,9 +359,7 @@ export function createAppServer({ dbPath = ':memory:' } = {}) {
       }
 
       if (req.method === 'GET' && url.pathname === '/api/health') {
-        const eventCount = db
-          .prepare('SELECT COUNT(*) AS cnt FROM analytics_events')
-          .get().cnt;
+        const eventCount = stmts.countEvents.get().cnt;
         return sendJson(res, 200, {
           status: 'ok',
           service: 'lexiread-local-sync',
@@ -284,17 +377,12 @@ export function createAppServer({ dbPath = ':memory:' } = {}) {
         if (!email || password.length < 6) {
           return sendJson(res, 400, { error: 'Invalid email or password' });
         }
-        const exists = db
-          .prepare('SELECT id FROM users WHERE email = ?')
-          .get(email);
-        if (exists) {
+        if (stmts.findUserIdByEmail.get(email)) {
           return sendJson(res, 409, { error: 'Email already exists' });
         }
         const id = `usr_${crypto.randomUUID().slice(0, 12)}`;
         const now = Date.now();
-        db.prepare(
-          'INSERT INTO users (id, email, password_hash, display_name, created_at) VALUES (?, ?, ?, ?, ?)',
-        ).run(id, email, hashPassword(password), displayName, now);
+        stmts.insertUser.run(id, email, hashPassword(password), displayName, now);
         const jwt = issueJwt({ userId: id, email, displayName });
         return sendJson(res, 201, {
           user: { id, email, display_name: displayName, created_at: now },
@@ -307,9 +395,7 @@ export function createAppServer({ dbPath = ':memory:' } = {}) {
         const body = await readJsonBody(req);
         const email = String(body.email || '').trim().toLowerCase();
         const password = String(body.password || '');
-        const user = db
-          .prepare('SELECT * FROM users WHERE email = ?')
-          .get(email);
+        const user = stmts.findUserByEmail.get(email);
         if (!user || user.password_hash !== hashPassword(password)) {
           return sendJson(res, 401, { error: 'Invalid credentials' });
         }
@@ -336,103 +422,60 @@ export function createAppServer({ dbPath = ':memory:' } = {}) {
           ? body.reading_progress
           : [];
         const vocabList = Array.isArray(body.vocabulary) ? body.vocabulary : [];
-        let conflictsResolved = 0;
 
-        const getProg = db.prepare(
-          'SELECT * FROM reading_progress WHERE user_id = ? AND article_id = ?',
-        );
-        const upsertProg = db.prepare(`
-          INSERT INTO reading_progress (
-            user_id, article_id, progress_percent, scroll_offset,
-            last_paragraph_index, is_completed, completed_at,
-            total_read_seconds, version, sync_status, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT(user_id, article_id) DO UPDATE SET
-            progress_percent = excluded.progress_percent,
-            scroll_offset = excluded.scroll_offset,
-            last_paragraph_index = excluded.last_paragraph_index,
-            is_completed = excluded.is_completed,
-            completed_at = excluded.completed_at,
-            total_read_seconds = excluded.total_read_seconds,
-            version = excluded.version,
-            sync_status = excluded.sync_status,
-            updated_at = excluded.updated_at
-        `);
+        // Single atomic WAL transaction for all progress + vocabulary upserts
+        const conflictsResolved = runInTransaction(db, () => {
+          let conflicts = 0;
+          for (const item of progressList) {
+            const existing = stmts.getProg.get(item.user_id, item.article_id);
+            const merged = mergeProgressRow(existing, item);
+            if (merged.conflict) conflicts++;
+            stmts.upsertProg.run(
+              merged.user_id,
+              merged.article_id,
+              merged.progress_percent,
+              merged.scroll_offset,
+              merged.last_paragraph_index,
+              merged.is_completed,
+              merged.completed_at,
+              merged.total_read_seconds,
+              merged.version,
+              'synced',
+              merged.updated_at,
+            );
+          }
 
-        for (const item of progressList) {
-          const existing = getProg.get(item.user_id, item.article_id);
-          const merged = mergeProgressRow(existing, item);
-          if (merged.conflict) conflictsResolved++;
-          upsertProg.run(
-            merged.user_id,
-            merged.article_id,
-            merged.progress_percent,
-            merged.scroll_offset,
-            merged.last_paragraph_index,
-            merged.is_completed,
-            merged.completed_at,
-            merged.total_read_seconds,
-            merged.version,
-            'synced',
-            merged.updated_at,
-          );
-        }
-
-        const getVocab = db.prepare(
-          'SELECT * FROM vocabulary WHERE user_id = ? AND word_normalized = ? AND article_id = ?',
-        );
-        const upsertVocab = db.prepare(`
-          INSERT INTO vocabulary (
-            id, user_id, word, word_normalized, phonetic, part_of_speech,
-            meaning_zh, meaning_en, example_sentence, article_id,
-            paragraph_index, context_sentence, is_deleted, deleted_at,
-            version, sync_status, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT(user_id, word_normalized, article_id) DO UPDATE SET
-            word = excluded.word,
-            phonetic = excluded.phonetic,
-            part_of_speech = excluded.part_of_speech,
-            meaning_zh = excluded.meaning_zh,
-            meaning_en = excluded.meaning_en,
-            example_sentence = excluded.example_sentence,
-            paragraph_index = excluded.paragraph_index,
-            context_sentence = excluded.context_sentence,
-            is_deleted = excluded.is_deleted,
-            deleted_at = excluded.deleted_at,
-            version = excluded.version,
-            sync_status = excluded.sync_status,
-            updated_at = excluded.updated_at
-        `);
-
-        for (const item of vocabList) {
-          const existing = getVocab.get(
-            item.user_id,
-            item.word_normalized,
-            item.article_id,
-          );
-          const merged = mergeVocabRow(existing, item);
-          if (merged.conflict) conflictsResolved++;
-          upsertVocab.run(
-            merged.id,
-            merged.user_id,
-            merged.word,
-            merged.word_normalized,
-            merged.phonetic || '',
-            merged.part_of_speech || 'word',
-            merged.meaning_zh || '',
-            merged.meaning_en || '',
-            merged.example_sentence || '',
-            merged.article_id,
-            Number(merged.paragraph_index || 0),
-            merged.context_sentence || '',
-            Number(merged.is_deleted || 0),
-            merged.deleted_at ?? null,
-            merged.version,
-            'synced',
-            Number(merged.created_at || Date.now()),
-            Number(merged.updated_at || Date.now()),
-          );
-        }
+          for (const item of vocabList) {
+            const existing = stmts.getVocab.get(
+              item.user_id,
+              item.word_normalized,
+              item.article_id,
+            );
+            const merged = mergeVocabRow(existing, item);
+            if (merged.conflict) conflicts++;
+            stmts.upsertVocab.run(
+              merged.id,
+              merged.user_id,
+              merged.word,
+              merged.word_normalized,
+              merged.phonetic || '',
+              merged.part_of_speech || 'word',
+              merged.meaning_zh || '',
+              merged.meaning_en || '',
+              merged.example_sentence || '',
+              merged.article_id,
+              Number(merged.paragraph_index || 0),
+              merged.context_sentence || '',
+              Number(merged.is_deleted || 0),
+              merged.deleted_at ?? null,
+              merged.version,
+              'synced',
+              Number(merged.created_at || Date.now()),
+              Number(merged.updated_at || Date.now()),
+            );
+          }
+          return conflicts;
+        });
 
         return sendJson(res, 200, {
           ok: true,
@@ -446,16 +489,8 @@ export function createAppServer({ dbPath = ':memory:' } = {}) {
       if (req.method === 'GET' && url.pathname === '/api/sync/pull') {
         const userId = url.searchParams.get('user_id') || '';
         const since = Number(url.searchParams.get('since') || 0);
-        const readingProgress = db
-          .prepare(
-            'SELECT * FROM reading_progress WHERE user_id = ? AND updated_at >= ?',
-          )
-          .all(userId, since);
-        const vocabulary = db
-          .prepare(
-            'SELECT * FROM vocabulary WHERE user_id = ? AND updated_at >= ?',
-          )
-          .all(userId, since);
+        const readingProgress = stmts.pullProg.all(userId, since);
+        const vocabulary = stmts.pullVocab.all(userId, since);
         return sendJson(res, 200, {
           user_id: userId,
           reading_progress: readingProgress,
@@ -467,37 +502,34 @@ export function createAppServer({ dbPath = ':memory:' } = {}) {
       if (req.method === 'POST' && url.pathname === '/api/analytics/batch') {
         const body = await readJsonBody(req);
         const events = Array.isArray(body.events) ? body.events : [];
-        const insertStmt = db.prepare(`
-          INSERT OR IGNORE INTO analytics_events (
-            event_id, event_name, user_id, device_id, session_id,
-            app_version, platform, network_type, ts, payload_json, received_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `);
-
-        const acceptedIds = [];
-        const duplicateIds = [];
         const now = Date.now();
 
-        for (const evt of events) {
-          const info = insertStmt.run(
-            String(evt.event_id),
-            String(evt.event_name),
-            String(evt.user_id || 'anonymous'),
-            String(evt.device_id || 'unknown'),
-            String(evt.session_id || 'unknown'),
-            String(evt.app_version || '1.0.0'),
-            String(evt.platform || 'unknown'),
-            String(evt.network_type || 'unknown'),
-            Number(evt.ts || now),
-            JSON.stringify(evt.payload || {}),
-            now,
-          );
-          if (info.changes > 0) {
-            acceptedIds.push(evt.event_id);
-          } else {
-            duplicateIds.push(evt.event_id);
+        // Single atomic WAL transaction collapses N fsyncs into 1 commit (~50x-100x faster)
+        const { acceptedIds, duplicateIds } = runInTransaction(db, () => {
+          const accepted = [];
+          const duplicates = [];
+          for (const evt of events) {
+            const info = stmts.insertEvent.run(
+              String(evt.event_id),
+              String(evt.event_name),
+              String(evt.user_id || 'anonymous'),
+              String(evt.device_id || 'unknown'),
+              String(evt.session_id || 'unknown'),
+              String(evt.app_version || '1.0.0'),
+              String(evt.platform || 'unknown'),
+              String(evt.network_type || 'unknown'),
+              Number(evt.ts || now),
+              JSON.stringify(evt.payload || {}),
+              now,
+            );
+            if (info.changes > 0) {
+              accepted.push(evt.event_id);
+            } else {
+              duplicates.push(evt.event_id);
+            }
           }
-        }
+          return { acceptedIds: accepted, duplicateIds: duplicates };
+        });
 
         return sendJson(res, 200, {
           ok: true,
@@ -509,11 +541,7 @@ export function createAppServer({ dbPath = ':memory:' } = {}) {
       }
 
       if (req.method === 'GET' && url.pathname === '/api/analytics/summary') {
-        const counts = db
-          .prepare(
-            'SELECT event_name, COUNT(*) AS cnt FROM analytics_events GROUP BY event_name ORDER BY cnt DESC',
-          )
-          .all();
+        const counts = stmts.analyticsSummary.all();
         return sendJson(res, 200, { events_by_name: counts });
       }
 
@@ -534,7 +562,10 @@ if (isDirectRun) {
   const port = Number(process.env.PORT || 8787);
   const dbPath =
     process.env.DB_PATH ||
-    path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../data/lexiread_server.db');
+    path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      '../data/lexiread_server.db',
+    );
   const { server } = createAppServer({ dbPath });
   server.listen(port, '127.0.0.1', () => {
     console.log(

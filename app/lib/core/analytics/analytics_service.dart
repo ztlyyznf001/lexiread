@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 
@@ -183,9 +184,10 @@ class AdaptiveAnalyticsTransport implements AnalyticsTransport {
   }
 }
 
-/// Offline-first Analytics SDK:
+/// High-throughput Offline-first Analytics SDK:
 /// - Strict schema validation
-/// - Non-blocking SQLite persistence (`event_id` PK deduplication)
+/// - O(1) in-memory write-ahead buffer + coalesced single-transaction SQLite batch commits
+/// - O(1) incremental counters (avoids 3x SQLite queries + 50x JSON decodes per `track()`)
 /// - Batch upload at >= 10 events or every 15s + cold-start / reconnect backfill
 /// - Exponential backoff (2s..32s with ±20% jitter, max 5 retries)
 class AnalyticsService extends ChangeNotifier {
@@ -205,6 +207,10 @@ class AnalyticsService extends ChangeNotifier {
        _transport = transport {
     _deviceId = _loadOrCreateDeviceId();
     _sessionSplitter = SessionSplitter();
+    _cachedStats = AnalyticsQueueStats(
+      sessionId: _sessionSplitter.sessionId,
+      deviceId: _deviceId,
+    );
     if (startPeriodicTimer) {
       _periodicTimer = Timer.periodic(flushInterval, (_) {
         unawaited(flushBatch());
@@ -213,6 +219,9 @@ class AnalyticsService extends ChangeNotifier {
   }
 
   static const _kDeviceIdKey = 'lexi_analytics_device_id';
+  static const _kWriteBufferThreshold = 25;
+  static const _kMaxRecentCache = 50;
+  static const _kMaxSeenIds = 4096;
 
   final AppDatabase _db;
   final SharedPreferences _prefs;
@@ -226,6 +235,20 @@ class AnalyticsService extends ChangeNotifier {
   final _uuid = const Uuid();
   late final String _deviceId;
   late final SessionSplitter _sessionSplitter;
+
+  // Coalesced write-behind buffer & O(1) stats cache
+  final List<AnalyticsEventRecord> _writeBuffer = [];
+  final LinkedHashSet<String> _recentEventIds = LinkedHashSet<String>();
+  final List<AnalyticsEventRecord> _recentCache = [];
+  Timer? _writeFlushTimer;
+  Future<void>? _activeWriteFlush;
+
+  int _pendingCount = 0;
+  int _sentCount = 0;
+  int _failedCount = 0;
+  int? _nextRetryAtMs;
+  bool _statsInitializedFromDb = false;
+
   String _userId = 'anonymous';
   bool _isFlushing = false;
   bool _disposed = false;
@@ -261,13 +284,15 @@ class AnalyticsService extends ChangeNotifier {
     if (next != _userId) {
       _userId = next;
       _sessionSplitter.onUserSwitched(DateTime.now());
-      notifyListeners();
+      _publishCachedStats();
     }
   }
 
   void onAppBackgrounded() {
     _sessionSplitter.onBackgrounded(DateTime.now());
-    unawaited(flushBatch(forceIgnoreBackoff: false));
+    unawaited(
+      flushWriteBuffer().then((_) => flushBatch(forceIgnoreBackoff: false)),
+    );
   }
 
   void onAppForegrounded() {
@@ -283,7 +308,9 @@ class AnalyticsService extends ChangeNotifier {
     unawaited(flushBatch());
   }
 
-  /// Tracks an event non-blockingly into SQLite queue with schema validation.
+  /// Tracks an event in O(1) non-blocking time:
+  /// validates schema, deduplicates `event_id` in RAM, appends to the coalesced
+  /// write buffer, and flushes to SQLite in a single WAL transaction.
   Future<AnalyticsEventRecord> track(
     AnalyticsEventName event,
     Map<String, dynamic> payload, {
@@ -295,8 +322,9 @@ class AnalyticsService extends ChangeNotifier {
 
     final now = timestamp ?? DateTime.now();
     final net = _readNetwork();
+    final eventId = customEventId ?? 'evt_${_uuid.v4()}';
     final record = AnalyticsEventRecord(
-      eventId: customEventId ?? 'evt_${_uuid.v4()}',
+      eventId: eventId,
       eventName: event.wireName,
       userId: _userId,
       deviceId: _deviceId,
@@ -312,25 +340,83 @@ class AnalyticsService extends ChangeNotifier {
       createdAt: now.millisecondsSinceEpoch,
     );
 
-    final db = await _db.database;
-    await db.insert(
-      'analytics_events',
-      record.toDb(),
-      conflictAlgorithm: ConflictAlgorithm.ignore,
-    );
+    if (_disposed) return record;
 
-    await refreshStats();
+    // Fast O(1) memory dedup (SQLite PRIMARY KEY enforces durable dedup too)
+    if (!_recentEventIds.add(eventId)) {
+      return record;
+    }
+    if (_recentEventIds.length > _kMaxSeenIds) {
+      _recentEventIds.remove(_recentEventIds.first);
+    }
 
-    if (_cachedStats.pendingCount >= batchSize && !net.isOffline) {
+    _writeBuffer.add(record);
+    _pendingCount++;
+    _recentCache.insert(0, record);
+    if (_recentCache.length > _kMaxRecentCache) {
+      _recentCache.removeLast();
+    }
+    _db.bumpRevision();
+    _publishCachedStats();
+
+    if (_writeBuffer.length >= _kWriteBufferThreshold) {
+      unawaited(flushWriteBuffer());
+    } else {
+      _writeFlushTimer ??= Timer(const Duration(milliseconds: 120), () {
+        _writeFlushTimer = null;
+        unawaited(flushWriteBuffer());
+      });
+    }
+
+    if (_pendingCount >= batchSize && !net.isOffline) {
       unawaited(flushBatch());
     }
 
     return record;
   }
 
+  /// Commits all buffered analytics events in a single atomic SQLite batch transaction.
+  Future<void> flushWriteBuffer() async {
+    _writeFlushTimer?.cancel();
+    _writeFlushTimer = null;
+
+    if (_activeWriteFlush != null) {
+      await _activeWriteFlush;
+    }
+    if (_writeBuffer.isEmpty || _disposed) return;
+
+    final pending = List<AnalyticsEventRecord>.of(_writeBuffer);
+    _writeBuffer.clear();
+
+    final completer = Completer<void>();
+    _activeWriteFlush = completer.future;
+
+    try {
+      final db = await _db.database;
+      if (_disposed || !db.isOpen) return;
+      await db.transaction((txn) async {
+        final batch = txn.batch();
+        for (final rec in pending) {
+          batch.insert(
+            'analytics_events',
+            rec.toDb(),
+            conflictAlgorithm: ConflictAlgorithm.ignore,
+          );
+        }
+        await batch.commit(noResult: true);
+      });
+      _db.bumpRevision();
+    } finally {
+      completer.complete();
+      _activeWriteFlush = null;
+    }
+  }
+
   /// Cold-start backfill: resets any interrupted `sending` rows and flushes pending queue.
   Future<void> flushOnColdStart() async {
+    await flushWriteBuffer();
     final db = await _db.database;
+    if (_disposed || !db.isOpen) return;
     await db.update('analytics_events', {
       'status': 'pending',
     }, where: "status = 'sending'");
@@ -340,7 +426,9 @@ class AnalyticsService extends ChangeNotifier {
 
   /// Retries dead-letter `failed` events manually from the Debug Panel.
   Future<void> retryFailedEvents() async {
+    await flushWriteBuffer();
     final db = await _db.database;
+    if (_disposed || !db.isOpen) return;
     await db.update('analytics_events', {
       'status': 'pending',
       'retry_count': 0,
@@ -356,11 +444,14 @@ class AnalyticsService extends ChangeNotifier {
     bool forceIgnoreBackoff = false,
     DateTime? nowOverride,
   }) async {
-    if (_isFlushing) return null;
+    if (_isFlushing || _disposed) return null;
     _isFlushing = true;
 
     try {
+      await flushWriteBuffer();
       final db = await _db.database;
+      if (_disposed || !db.isOpen) return null;
+
       final nowMs = (nowOverride ?? DateTime.now()).millisecondsSinceEpoch;
       final rows = await db.query(
         'analytics_events',
@@ -373,7 +464,9 @@ class AnalyticsService extends ChangeNotifier {
       );
 
       if (rows.isEmpty) {
-        await refreshStats();
+        if (!_statsInitializedFromDb) {
+          await refreshStats();
+        }
         return null;
       }
 
@@ -401,7 +494,6 @@ class AnalyticsService extends ChangeNotifier {
         await db.transaction((txn) async {
           for (final evt in events) {
             if (isOffline) {
-              // Offline cache: keep pending without consuming retry budget.
               await txn.update(
                 'analytics_events',
                 {'status': 'pending', 'last_error': result.errorMessage},
@@ -459,52 +551,62 @@ class AnalyticsService extends ChangeNotifier {
     }
   }
 
+  /// Full SQLite reconciliation for the Debug Panel & post-batch refresh.
   Future<void> refreshStats() async {
     if (_disposed) return;
+    await flushWriteBuffer();
     final db = await _db.database;
     if (_disposed || !db.isOpen) return;
-    final counts = await db.rawQuery(
-      'SELECT status, COUNT(*) AS cnt FROM analytics_events GROUP BY status',
-    );
-    int pending = 0;
-    int sent = 0;
-    int failed = 0;
-    for (final row in counts) {
-      final status = row['status'] as String;
-      final cnt = (row['cnt'] as int?) ?? 0;
-      if (status == 'pending' || status == 'sending') pending += cnt;
-      if (status == 'sent') sent += cnt;
-      if (status == 'failed') failed += cnt;
-    }
 
-    final retryRow = await db.rawQuery(
-      "SELECT MIN(next_retry_at) AS next_at FROM analytics_events WHERE status = 'pending' AND next_retry_at > 0",
-    );
-    final nextRetry = retryRow.first['next_at'] as int?;
-
-    final recentRows = await db.query(
-      'analytics_events',
-      orderBy: 'ts DESC',
-      limit: 50,
-    );
+    // Single-pass summary + recent rows in parallel
+    final results = await Future.wait<List<Map<String, Object?>>>([
+      db.rawQuery('''
+        SELECT
+          SUM(CASE WHEN status IN ('pending', 'sending') THEN 1 ELSE 0 END) AS pending_cnt,
+          SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END) AS sent_cnt,
+          SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed_cnt,
+          MIN(CASE WHEN status = 'pending' AND next_retry_at > 0 THEN next_retry_at ELSE NULL END) AS next_at
+        FROM analytics_events
+      '''),
+      db.query('analytics_events', orderBy: 'ts DESC', limit: _kMaxRecentCache),
+    ]);
 
     if (_disposed) return;
+    final summary = results[0].first;
+    _pendingCount = (summary['pending_cnt'] as int?) ?? 0;
+    _sentCount = (summary['sent_cnt'] as int?) ?? 0;
+    _failedCount = (summary['failed_cnt'] as int?) ?? 0;
+    _nextRetryAtMs = summary['next_at'] as int?;
+    _statsInitializedFromDb = true;
+
+    _recentCache
+      ..clear()
+      ..addAll(results[1].map(AnalyticsEventRecord.fromDb));
+
+    _publishCachedStats();
+  }
+
+  void _publishCachedStats() {
+    if (_disposed) return;
     _cachedStats = AnalyticsQueueStats(
-      pendingCount: pending,
-      sentCount: sent,
-      failedCount: failed,
-      recentEvents: recentRows.map(AnalyticsEventRecord.fromDb).toList(),
+      pendingCount: _pendingCount,
+      sentCount: _sentCount,
+      failedCount: _failedCount,
+      recentEvents: List<AnalyticsEventRecord>.unmodifiable(_recentCache),
       lastBatchResult: _lastBatchResult,
       sessionId: _sessionSplitter.sessionId,
       deviceId: _deviceId,
-      nextRetryAtMs: nextRetry,
+      nextRetryAtMs: _nextRetryAtMs,
     );
-    notifyListeners();
+    if (hasListeners) {
+      notifyListeners();
+    }
   }
 
   @override
   void dispose() {
     _disposed = true;
+    _writeFlushTimer?.cancel();
     _periodicTimer?.cancel();
     _retryTimer?.cancel();
     super.dispose();

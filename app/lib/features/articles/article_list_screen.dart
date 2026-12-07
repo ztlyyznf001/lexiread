@@ -29,6 +29,7 @@ class _ArticleListScreenState extends ConsumerState<ArticleListScreen> {
   final Map<String, GlobalKey> _cardKeys = {};
   final Set<String> _animatedKeys = {};
   Timer? _exposureCheckTimer;
+  DateTime _lastScrollExposureCheck = DateTime.fromMillisecondsSinceEpoch(0);
   int _lastFilterEpoch = -1;
 
   @override
@@ -38,10 +39,9 @@ class _ArticleListScreenState extends ConsumerState<ArticleListScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref
           .read(articleListProvider.notifier)
-          .loadInitial(showBriefSkeleton: true);
+          .loadInitial(showBriefSkeleton: false);
       _scheduleExposureProbe();
     });
-    // Periodic exposure dwell tick (250ms) so cards sitting >=500ms at >=50% area qualify accurately.
     _exposureCheckTimer = Timer.periodic(
       const Duration(milliseconds: 250),
       (_) => _evaluateVisibleCards(),
@@ -62,7 +62,11 @@ class _ArticleListScreenState extends ConsumerState<ArticleListScreen> {
     if (pos.pixels >= pos.maxScrollExtent - 280) {
       ref.read(articleListProvider.notifier).loadMore();
     }
-    _evaluateVisibleCards();
+    final now = DateTime.now();
+    if (now.difference(_lastScrollExposureCheck).inMilliseconds >= 120) {
+      _lastScrollExposureCheck = now;
+      _evaluateVisibleCards();
+    }
   }
 
   void _scheduleExposureProbe() {
@@ -82,6 +86,12 @@ class _ArticleListScreenState extends ConsumerState<ArticleListScreen> {
 
     for (int i = 0; i < listState.items.length; i++) {
       final item = listState.items[i];
+      if (_impressionEvaluator.isAlreadyExposed(
+        listState.listSessionId,
+        item.article.id,
+      )) {
+        continue;
+      }
       final key = _cardKeys[item.article.id];
       final cardCtx = key?.currentContext;
       if (cardCtx == null) continue;
@@ -448,17 +458,19 @@ class _ArticleListScreenState extends ConsumerState<ArticleListScreen> {
                             _animatedKeys.add(animId);
                           }
 
-                          return _StaggerEntranceCard(
-                            key: ValueKey(animId),
-                            index: index,
-                            animate: shouldStagger,
-                            child: Padding(
-                              padding: const EdgeInsets.only(bottom: 16),
-                              child: _ArticleFeedCard(
-                                key: cardKey,
-                                item: item,
-                                palette: palette,
-                                onTap: () => _openArticle(item),
+                          return RepaintBoundary(
+                            child: _StaggerEntranceCard(
+                              key: ValueKey(animId),
+                              index: index,
+                              animate: shouldStagger,
+                              child: Padding(
+                                padding: const EdgeInsets.only(bottom: 16),
+                                child: _ArticleFeedCard(
+                                  key: cardKey,
+                                  item: item,
+                                  palette: palette,
+                                  onTap: () => _openArticle(item),
+                                ),
                               ),
                             ),
                           );

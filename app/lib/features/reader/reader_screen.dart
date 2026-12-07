@@ -19,14 +19,46 @@ import '../vocabulary/word_lookup_sheet.dart';
 import 'reader_settings_sheet.dart';
 import 'share_excerpt_sheet.dart';
 
-/// Immersive editorial English article reader:
+/// Pre-tokenized segment of an English paragraph so regex scanning happens ONCE
+/// per article load rather than on every scroll frame.
+class _ParagraphToken {
+  const _ParagraphToken({required this.text, this.normalizedWord});
+
+  final String text;
+  final String? normalizedWord;
+
+  bool get isWord => normalizedWord != null && normalizedWord!.isNotEmpty;
+}
+
+final _kWordTokenRegex = RegExp(r"([A-Za-z][A-Za-z'-]*)|([^A-Za-z]+)");
+
+List<_ParagraphToken> _tokenizeParagraph(String paragraph) {
+  final tokens = <_ParagraphToken>[];
+  for (final match in _kWordTokenRegex.allMatches(paragraph)) {
+    final word = match.group(1);
+    if (word != null) {
+      tokens.add(
+        _ParagraphToken(
+          text: word,
+          normalizedWord: DictionaryService.normalizeWord(word),
+        ),
+      );
+    } else {
+      final nonWord = match.group(2);
+      if (nonWord != null) {
+        tokens.add(_ParagraphToken(text: nonWord));
+      }
+    }
+  }
+  return tokens;
+}
+
+/// High-performance immersive editorial English article reader:
+/// - Zero full-page `setState` during scrolling (`ValueNotifier` isolates progress bar)
+/// - Pre-tokenized paragraphs rendered lazily via `SliverList.builder` with memoized
+///   `LongPressGestureRecognizer` instances per paragraph
 /// - Shared-element Hero cover + headline (paired with [InteractiveHeroPageRoute])
-/// - First-screen content fade + slide entrance (#2)
-/// - Adjustable font size, line height, and Light / Sepia / Dark themes
-/// - Long-press any English word for offline dictionary lookup & collection
 /// - Exact reading position persistence & crash-safe lifecycle flush
-/// - Jump-back paragraph auto-scroll & amber pulse highlight from Vocabulary
-/// - Smooth bottom progress bar + Canvas celebration on completion (#3)
 class ReaderScreen extends ConsumerStatefulWidget {
   const ReaderScreen({
     super.key,
@@ -52,9 +84,16 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   final _scrollCtrl = ScrollController();
   final _dwellMeter = ReadingDwellMeter();
   final List<GlobalKey> _paragraphKeys = [];
-  final List<GestureRecognizer> _wordRecognizers = [];
+
+  // Isolated notifiers so scrolling at 60/120fps NEVER rebuilds paragraphs!
+  final ValueNotifier<double> _progressNotifier = ValueNotifier<double>(0.0);
+  final ValueNotifier<bool> _completedNotifier = ValueNotifier<bool>(false);
+  final ValueNotifier<String?> _activeWordNotifier = ValueNotifier<String?>(
+    null,
+  );
 
   Article? _article;
+  List<List<_ParagraphToken>> _tokenizedParagraphs = const [];
   ReadingProgress? _progress;
   AdjacentArticles _adjacent = const AdjacentArticles();
   Set<String> _collectedWords = {};
@@ -65,13 +104,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   AnalyticsService? _cachedAnalytics;
   ReaderPreferences _cachedPrefs = const ReaderPreferences();
 
-  double _liveProgress = 0.0;
   int _lastParagraphIndex = 0;
-  bool _isCompleted = false;
   bool _celebrationShown = false;
   bool _isRestoringPosition = false;
   String? _restoredBannerText;
-  String? _activeLongPressWord;
+  DateTime _lastParagraphEstimateAt = DateTime.fromMillisecondsSinceEpoch(0);
 
   Timer? _scrollSaveDebounce;
   Timer? _periodicPersistTimer;
@@ -87,6 +124,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _article = widget.initialArticle;
+    if (_article != null) {
+      _tokenizedParagraphs = _article!.paragraphs
+          .map(_tokenizeParagraph)
+          .toList(growable: false);
+      _paragraphKeys.addAll(
+        List.generate(_article!.paragraphs.length, (_) => GlobalKey()),
+      );
+    }
     _cachedUserId = ref.read(authProvider).user?.id;
     _cachedArticleRepo = ref.read(articleRepositoryProvider);
     _cachedAnalytics = ref.read(analyticsServiceProvider);
@@ -131,9 +176,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     _periodicPersistTimer?.cancel();
     _restoredBannerTimer?.cancel();
     _flushProgressAndDwell(reason: 'exit_reader', keepRunning: false);
-    _disposeRecognizers();
     _scrollCtrl.removeListener(_handleScroll);
     _scrollCtrl.dispose();
+    _progressNotifier.dispose();
+    _completedNotifier.dispose();
+    _activeWordNotifier.dispose();
     _contentIntroCtrl.dispose();
     _jumpHighlightCtrl.dispose();
     super.dispose();
@@ -145,7 +192,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
-      // Immediately flush both SQLite progress and valid reading duration before OS kills app
       _flushProgressAndDwell(reason: 'app_backgrounded', keepRunning: false);
       _dwellMeter.pause(now);
     } else if (state == AppLifecycleState.resumed) {
@@ -153,57 +199,62 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     }
   }
 
-  void _disposeRecognizers() {
-    for (final r in _wordRecognizers) {
-      r.dispose();
-    }
-    _wordRecognizers.clear();
-  }
-
   Future<void> _bootstrapReader() async {
-    final userId = ref.read(authProvider).user?.id;
+    final userId = _cachedUserId;
     if (userId == null) return;
-
-    await ref.read(dictionaryServiceProvider).ensureLoaded();
 
     final repo = ref.read(articleRepositoryProvider);
     final vocabRepo = ref.read(vocabularyRepositoryProvider);
+    final dictService = ref.read(dictionaryServiceProvider);
     final analytics = ref.read(analyticsServiceProvider);
     final net = ref.read(networkProvider);
 
     final sw = Stopwatch()..start();
-    final fetched = await repo.fetchArticleById(
-      articleId: widget.articleId,
-      userId: userId,
-    );
+    // Parallelize independent local SQLite & dictionary loads instead of 4 sequential awaits
+    final results = await Future.wait<dynamic>([
+      repo.fetchArticleById(articleId: widget.articleId, userId: userId),
+      repo.fetchAdjacentArticles(widget.articleId),
+      vocabRepo.fetchCollectedWordsForArticle(
+        userId: userId,
+        articleId: widget.articleId,
+      ),
+      dictService.ensureLoaded(),
+    ]);
     sw.stop();
+
+    final fetched = results[0] as ArticleWithProgress?;
+    final adj = results[1] as AdjacentArticles;
+    final savedWords = results[2] as Set<String>;
 
     if (!mounted || fetched == null) return;
 
-    final adj = await repo.fetchAdjacentArticles(widget.articleId);
-    final savedWords = await vocabRepo.fetchCollectedWordsForArticle(
-      userId: userId,
-      articleId: widget.articleId,
-    );
-
-    if (!mounted) return;
-
-    _paragraphKeys
-      ..clear()
-      ..addAll(
-        List.generate(fetched.article.paragraphs.length, (_) => GlobalKey()),
-      );
+    final shouldRetokenize =
+        _article == null ||
+        _article!.id != fetched.article.id ||
+        _tokenizedParagraphs.isEmpty;
+    if (shouldRetokenize) {
+      _tokenizedParagraphs = fetched.article.paragraphs
+          .map(_tokenizeParagraph)
+          .toList(growable: false);
+      _paragraphKeys
+        ..clear()
+        ..addAll(
+          List.generate(fetched.article.paragraphs.length, (_) => GlobalKey()),
+        );
+    }
 
     final savedProg = fetched.progress;
+    final isDone = savedProg?.isCompleted ?? false;
+    _progressNotifier.value = savedProg?.progressPercent ?? 0.0;
+    _completedNotifier.value = isDone;
+
     setState(() {
       _article = fetched.article;
       _progress = savedProg;
       _adjacent = adj;
       _collectedWords = savedWords;
-      _liveProgress = savedProg?.progressPercent ?? 0.0;
       _lastParagraphIndex = savedProg?.lastParagraphIndex ?? 0;
-      _isCompleted = savedProg?.isCompleted ?? false;
-      _celebrationShown = _isCompleted;
+      _celebrationShown = isDone;
     });
 
     _dwellMeter.start(
@@ -211,7 +262,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       initialDepth: savedProg?.progressPercent ?? 0.0,
     );
 
-    // Emit article_open + offline_cache_hit telemetry
     analytics.track(AnalyticsEventName.articleOpen, {
       'article_id': fetched.article.id,
       'category': fetched.article.category,
@@ -233,12 +283,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       });
     }
 
-    // Play content first-screen entrance smoothly once Hero is landing
     Future<void>.delayed(const Duration(milliseconds: 90), () {
       if (mounted) _contentIntroCtrl.forward();
     });
 
-    // Restore exact position or jump to vocabulary highlight paragraph after layout
     WidgetsBinding.instance.addPostFrameCallback((_) {
       Future<void>.delayed(const Duration(milliseconds: 160), () {
         if (!mounted) return;
@@ -250,13 +298,28 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   Future<void> _restoreOrJumpPosition() async {
     if (!_scrollCtrl.hasClients) return;
 
-    // Case 1: Jump back from Vocabulary to exact source paragraph + pulse highlight
     final targetIdx = widget.highlightParagraphIndex;
     if (targetIdx != null &&
         targetIdx >= 0 &&
         targetIdx < _paragraphKeys.length) {
+      // Ensure lazy SliverList scrolls near target paragraph first if off-screen
+      if (_paragraphKeys[targetIdx].currentContext == null &&
+          _article != null &&
+          _article!.paragraphs.isNotEmpty) {
+        final approxRatio = (targetIdx / _article!.paragraphs.length).clamp(
+          0.0,
+          1.0,
+        );
+        final approxOffset =
+            (_scrollCtrl.position.maxScrollExtent * approxRatio).clamp(
+              0.0,
+              _scrollCtrl.position.maxScrollExtent,
+            );
+        _scrollCtrl.jumpTo(approxOffset);
+        await Future<void>.delayed(const Duration(milliseconds: 32));
+      }
       final ctx = _paragraphKeys[targetIdx].currentContext;
-      if (ctx != null) {
+      if (ctx != null && ctx.mounted) {
         _isRestoringPosition = true;
         await Scrollable.ensureVisible(
           ctx,
@@ -273,7 +336,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       }
     }
 
-    // Case 2: Exact progress restoration from SQLite on reopen
     final saved = _progress;
     if (saved != null && saved.progressPercent > 0.03 && !saved.isCompleted) {
       _isRestoringPosition = true;
@@ -318,25 +380,29 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     final ratio = maxExtent <= 0
         ? 1.0
         : (pos.pixels / maxExtent).clamp(0.0, 1.0);
-    final approxParagraph = _estimateCurrentParagraph(ratio);
+    final now = DateTime.now();
 
-    _dwellMeter.onScroll(DateTime.now(), ratio);
+    _dwellMeter.onScroll(now, ratio);
 
-    if ((ratio - _liveProgress).abs() >= 0.008 ||
-        approxParagraph != _lastParagraphIndex) {
-      setState(() {
-        _liveProgress = _isCompleted ? 1.0 : ratio;
-        _lastParagraphIndex = approxParagraph;
-      });
+    // Update isolated ValueNotifier only (0 paragraph rebuilds during scrolling!)
+    final targetProgress = _completedNotifier.value ? 1.0 : ratio;
+    if ((targetProgress - _progressNotifier.value).abs() >= 0.005) {
+      _progressNotifier.value = targetProgress;
     }
 
-    // Auto-complete celebration once reader reaches >= 95% depth
-    if (!_isCompleted && ratio >= 0.95) {
+    // Throttle expensive RenderBox paragraph-index lookup to every 200ms
+    if (now.difference(_lastParagraphEstimateAt).inMilliseconds >= 200) {
+      _lastParagraphEstimateAt = now;
+      _lastParagraphIndex = _estimateCurrentParagraph(ratio);
+    }
+
+    if (!_completedNotifier.value && ratio >= 0.95) {
       _completeArticle(trigger: 'scroll_bottom');
     }
 
     _scrollSaveDebounce?.cancel();
     _scrollSaveDebounce = Timer(const Duration(milliseconds: 350), () {
+      _lastParagraphIndex = _estimateCurrentParagraph(ratio);
       _flushProgressAndDwell(reason: 'scroll_settled');
     });
   }
@@ -377,14 +443,15 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     final scrollOffset = _scrollCtrl.hasClients
         ? _scrollCtrl.offset
         : (_progress?.scrollOffset ?? 0.0);
+    final isDone = _completedNotifier.value;
     final saved = await repo.saveReadingProgress(
       userId: userId,
       articleId: article.id,
-      progressPercent: _isCompleted ? 1.0 : _liveProgress,
+      progressPercent: isDone ? 1.0 : _progressNotifier.value,
       scrollOffset: scrollOffset,
       lastParagraphIndex: _lastParagraphIndex,
       addReadSeconds: addSec,
-      markCompleted: _isCompleted,
+      markCompleted: isDone,
     );
     _progress = saved;
 
@@ -408,13 +475,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
 
   Future<void> _completeArticle({required String trigger}) async {
     final article = _article;
-    final userId = ref.read(authProvider).user?.id;
+    final userId = _cachedUserId;
     if (article == null || userId == null) return;
 
-    setState(() {
-      _isCompleted = true;
-      _liveProgress = 1.0;
-    });
+    _completedNotifier.value = true;
+    _progressNotifier.value = 1.0;
 
     await _flushProgressAndDwell(reason: 'article_complete', keepRunning: true);
 
@@ -429,10 +494,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     );
     _progress = updated;
 
-    final streak = await repo.computeReadingStreak(userId);
-    final vocabCount = await ref
-        .read(vocabularyRepositoryProvider)
-        .countCollectedForArticle(userId: userId, articleId: article.id);
+    final results = await Future.wait<int>([
+      repo.computeReadingStreak(userId),
+      ref
+          .read(vocabularyRepositoryProvider)
+          .countCollectedForArticle(userId: userId, articleId: article.id),
+    ]);
+    final streak = results[0];
+    final vocabCount = results[1];
 
     ref.read(analyticsServiceProvider).track(AnalyticsEventName.articleFinish, {
       'article_id': article.id,
@@ -488,7 +557,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
 
     HapticFeedback.mediumImpact();
     _dwellMeter.onUserInteraction(DateTime.now());
-    setState(() => _activeLongPressWord = normalized);
+    _activeWordNotifier.value = normalized;
 
     final dictService = ref.read(dictionaryServiceProvider);
     await dictService.ensureLoaded();
@@ -551,7 +620,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     );
 
     if (mounted) {
-      setState(() => _activeLongPressWord = null);
+      _activeWordNotifier.value = null;
     }
   }
 
@@ -564,80 +633,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     return paragraph;
   }
 
-  List<InlineSpan> _buildInteractiveSpans({
-    required String paragraph,
-    required int paragraphIndex,
-    required LexiPalette palette,
-    required ReaderPreferences prefs,
-    required bool isJumpTarget,
-  }) {
-    final spans = <InlineSpan>[];
-    final tokenRegex = RegExp(r"([A-Za-z][A-Za-z'-]*)|([^A-Za-z]+)");
-    final targetWordLower = widget.highlightWord?.toLowerCase();
-
-    for (final match in tokenRegex.allMatches(paragraph)) {
-      final wordToken = match.group(1);
-      final nonWordToken = match.group(2);
-      if (nonWordToken != null) {
-        spans.add(TextSpan(text: nonWordToken));
-        continue;
-      }
-      if (wordToken == null) continue;
-
-      final normalized = DictionaryService.normalizeWord(wordToken);
-      final isCollected = _collectedWords.contains(normalized);
-      final isActive = _activeLongPressWord == normalized;
-      final isJumpWord =
-          isJumpTarget &&
-          targetWordLower != null &&
-          normalized == targetWordLower;
-
-      final recognizer =
-          LongPressGestureRecognizer(
-              duration: const Duration(milliseconds: 340),
-            )
-            ..onLongPress = () => _onWordLongPress(
-              rawWord: wordToken,
-              paragraphIndex: paragraphIndex,
-              paragraphText: paragraph,
-            );
-      _wordRecognizers.add(recognizer);
-
-      spans.add(
-        TextSpan(
-          text: wordToken,
-          recognizer: recognizer,
-          style: TextStyle(
-            backgroundColor: isActive || isJumpWord
-                ? palette.highlightBg
-                : isCollected
-                ? palette.accentSoft.withValues(alpha: 0.72)
-                : null,
-            decoration: isCollected || isJumpWord
-                ? TextDecoration.underline
-                : null,
-            decorationStyle: TextDecorationStyle.dotted,
-            decorationColor: isJumpWord
-                ? palette.highlightBorder
-                : palette.accent,
-            decorationThickness: 1.8,
-            fontWeight: isJumpWord ? FontWeight.w700 : null,
-          ),
-        ),
-      );
-    }
-    return spans;
-  }
-
   @override
   Widget build(BuildContext context) {
     final prefs = ref.watch(readerPreferencesProvider);
     _cachedPrefs = prefs;
     final palette = LexiPalette.ofMode(prefs.themeMode);
     final article = _article;
-
-    // Dispose prior recognizers before rebuilding word spans
-    _disposeRecognizers();
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 280),
@@ -715,6 +716,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                                   Image.asset(
                                     article.coverAsset,
                                     fit: BoxFit.cover,
+                                    cacheWidth: 960,
                                   ),
                                   DecoratedBox(
                                     decoration: BoxDecoration(
@@ -738,14 +740,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                           ),
                         ),
 
-                        // Article header + body
+                        // Article header & metadata
                         SliverToBoxAdapter(
                           child: Padding(
-                            padding: const EdgeInsets.fromLTRB(22, 6, 22, 130),
+                            padding: const EdgeInsets.fromLTRB(22, 6, 22, 0),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                // Category / Difficulty / Meta tags
                                 Row(
                                   children: [
                                     _pill(
@@ -777,8 +778,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                                   ],
                                 ),
                                 const SizedBox(height: 14),
-
-                                // Shared Element #1b: Headline Hero
                                 Hero(
                                   tag: 'article-title-${article.id}',
                                   flightShuttleBuilder: articleTitleHeroShuttle,
@@ -797,8 +796,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                                   ),
                                 ),
                                 const SizedBox(height: 10),
-
-                                // First-screen fade + slide body entrance (#2)
                                 FadeTransition(
                                   opacity: _contentFade,
                                   child: SlideTransition(
@@ -854,8 +851,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                                           ],
                                         ),
                                         const SizedBox(height: 14),
-
-                                        // Subtle interactive hint pill
                                         Container(
                                           padding: const EdgeInsets.symmetric(
                                             horizontal: 12,
@@ -888,99 +883,142 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                                           ),
                                         ),
                                         const SizedBox(height: 22),
-
-                                        // Paragraphs with long-press word tokenization & jump-back pulse
-                                        for (
-                                          int i = 0;
-                                          i < article.paragraphs.length;
-                                          i++
-                                        )
-                                          _buildParagraph(
-                                            index: i,
-                                            text: article.paragraphs[i],
-                                            palette: palette,
-                                            prefs: prefs,
-                                          ),
-
-                                        const SizedBox(height: 16),
-
-                                        // Manual finish button (also auto-triggers at >=95%)
-                                        SizedBox(
-                                          width: double.infinity,
-                                          child: FilledButton.icon(
-                                            key: const Key('reader_finish_btn'),
-                                            onPressed: () {
-                                              _celebrationShown = false;
-                                              _completeArticle(
-                                                trigger: 'manual_button',
-                                              );
-                                            },
-                                            icon: Icon(
-                                              _isCompleted
-                                                  ? Icons.verified_rounded
-                                                  : Icons
-                                                        .check_circle_outline_rounded,
-                                            ),
-                                            label: Text(
-                                              _isCompleted
-                                                  ? '已完成精读（再次查看庆祝）'
-                                                  : '标记本篇已读完并打卡',
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.w700,
-                                                fontSize: 15,
-                                              ),
-                                            ),
-                                            style: FilledButton.styleFrom(
-                                              backgroundColor: _isCompleted
-                                                  ? palette.success
-                                                  : palette.accent,
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    vertical: 14,
-                                                  ),
-                                              shape: RoundedRectangleBorder(
-                                                borderRadius:
-                                                    BorderRadius.circular(14),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-
-                                        const SizedBox(height: 26),
-                                        Divider(color: palette.border),
-                                        const SizedBox(height: 16),
-
-                                        // Previous / Next article switcher
-                                        Row(
-                                          children: [
-                                            Expanded(
-                                              child: _adjacentCard(
-                                                key: const Key(
-                                                  'reader_prev_article_btn',
-                                                ),
-                                                direction: '上一篇',
-                                                article: _adjacent.previous,
-                                                palette: palette,
-                                                alignRight: false,
-                                              ),
-                                            ),
-                                            const SizedBox(width: 12),
-                                            Expanded(
-                                              child: _adjacentCard(
-                                                key: const Key(
-                                                  'reader_next_article_btn',
-                                                ),
-                                                direction: '下一篇',
-                                                article: _adjacent.next,
-                                                palette: palette,
-                                                alignRight: true,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
                                       ],
                                     ),
                                   ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+
+                        // Lazy-built pre-tokenized paragraphs (0 rebuilds on scroll!)
+                        SliverPadding(
+                          padding: const EdgeInsets.symmetric(horizontal: 22),
+                          sliver: SliverList.builder(
+                            itemCount: _tokenizedParagraphs.length,
+                            itemBuilder: (context, index) {
+                              final paragraphText = article.paragraphs[index];
+                              final tokens = _tokenizedParagraphs[index];
+                              final isJumpTarget =
+                                  widget.highlightParagraphIndex == index;
+                              final key = index < _paragraphKeys.length
+                                  ? _paragraphKeys[index]
+                                  : null;
+
+                              return FadeTransition(
+                                opacity: _contentFade,
+                                child: SlideTransition(
+                                  position: _contentSlide,
+                                  child: RepaintBoundary(
+                                    child: ValueListenableBuilder<String?>(
+                                      valueListenable: _activeWordNotifier,
+                                      builder: (context, activeWord, _) {
+                                        return _InteractiveParagraphItem(
+                                          key: key,
+                                          tokens: tokens,
+                                          paragraphIndex: index,
+                                          paragraphText: paragraphText,
+                                          collectedWords: _collectedWords,
+                                          activeLongPressWord: activeWord,
+                                          highlightWord: isJumpTarget
+                                              ? widget.highlightWord
+                                              : null,
+                                          isJumpTarget: isJumpTarget,
+                                          jumpHighlightCtrl: _jumpHighlightCtrl,
+                                          palette: palette,
+                                          prefs: prefs,
+                                          onWordLongPress: _onWordLongPress,
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+
+                        // Footer: Finish CTA + Previous / Next article cards
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(22, 16, 22, 130),
+                            child: Column(
+                              children: [
+                                ValueListenableBuilder<bool>(
+                                  valueListenable: _completedNotifier,
+                                  builder: (context, isCompleted, _) {
+                                    return SizedBox(
+                                      width: double.infinity,
+                                      child: FilledButton.icon(
+                                        key: const Key('reader_finish_btn'),
+                                        onPressed: () {
+                                          _celebrationShown = false;
+                                          _completeArticle(
+                                            trigger: 'manual_button',
+                                          );
+                                        },
+                                        icon: Icon(
+                                          isCompleted
+                                              ? Icons.verified_rounded
+                                              : Icons
+                                                    .check_circle_outline_rounded,
+                                        ),
+                                        label: Text(
+                                          isCompleted
+                                              ? '已完成精读（再次查看庆祝）'
+                                              : '标记本篇已读完并打卡',
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 15,
+                                          ),
+                                        ),
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: isCompleted
+                                              ? palette.success
+                                              : palette.accent,
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 14,
+                                          ),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              14,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                                const SizedBox(height: 26),
+                                Divider(color: palette.border),
+                                const SizedBox(height: 16),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: _adjacentCard(
+                                        key: const Key(
+                                          'reader_prev_article_btn',
+                                        ),
+                                        direction: '上一篇',
+                                        article: _adjacent.previous,
+                                        palette: palette,
+                                        alignRight: false,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: _adjacentCard(
+                                        key: const Key(
+                                          'reader_next_article_btn',
+                                        ),
+                                        direction: '下一篇',
+                                        article: _adjacent.next,
+                                        palette: palette,
+                                        alignRight: true,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),
@@ -1034,99 +1072,36 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                       ),
                     ),
 
-                    // Floating Bottom Progress Capsule (#3 Smooth progress advancement)
+                    // Isolated Bottom Progress Bar — ONLY widget that rebuilds during scroll!
                     Positioned(
                       left: 16,
                       right: 16,
                       bottom: MediaQuery.paddingOf(context).bottom + 12,
-                      child: _BottomProgressBar(
-                        progress: _liveProgress,
-                        isCompleted: _isCompleted,
-                        collectedCount: _collectedWords.length,
-                        palette: palette,
-                        onOpenSettings: () => ReaderSettingsSheet.show(context),
+                      child: RepaintBoundary(
+                        child: ValueListenableBuilder<double>(
+                          valueListenable: _progressNotifier,
+                          builder: (context, progress, _) {
+                            return ValueListenableBuilder<bool>(
+                              valueListenable: _completedNotifier,
+                              builder: (context, isCompleted, _) {
+                                return _BottomProgressBar(
+                                  progress: progress,
+                                  isCompleted: isCompleted,
+                                  collectedCount: _collectedWords.length,
+                                  palette: palette,
+                                  onOpenSettings: () =>
+                                      ReaderSettingsSheet.show(context),
+                                );
+                              },
+                            );
+                          },
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
       ),
-    );
-  }
-
-  Widget _buildParagraph({
-    required int index,
-    required String text,
-    required LexiPalette palette,
-    required ReaderPreferences prefs,
-  }) {
-    final isJumpTarget = widget.highlightParagraphIndex == index;
-    final key = index < _paragraphKeys.length ? _paragraphKeys[index] : null;
-    final spans = _buildInteractiveSpans(
-      paragraph: text,
-      paragraphIndex: index,
-      palette: palette,
-      prefs: prefs,
-      isJumpTarget: isJumpTarget,
-    );
-
-    final content = Text.rich(
-      TextSpan(
-        style: TextStyle(
-          fontSize: prefs.fontSize,
-          height: prefs.lineHeight,
-          color: palette.inkPrimary,
-          letterSpacing: 0.1,
-        ),
-        children: spans,
-      ),
-    );
-
-    if (!isJumpTarget) {
-      return Padding(
-        key: key,
-        padding: const EdgeInsets.only(bottom: 20),
-        child: content,
-      );
-    }
-
-    return AnimatedBuilder(
-      key: key,
-      animation: _jumpHighlightCtrl,
-      builder: (context, child) {
-        // Two smooth amber glow pulses upon jumping back from Vocabulary
-        final wave = _jumpHighlightCtrl.isAnimating
-            ? (0.5 -
-                  0.5 *
-                      (1 - _jumpHighlightCtrl.value) *
-                      (1 - _jumpHighlightCtrl.value))
-            : 0.0;
-        final pulse = _jumpHighlightCtrl.isAnimating
-            ? ((1 - _jumpHighlightCtrl.value) *
-                  (0.5 +
-                      0.5 *
-                          ((_jumpHighlightCtrl.value * 4 * 3.14159).abs() % 2 <
-                                  1
-                              ? 1.0
-                              : 0.3)))
-            : 0.12;
-        return Container(
-          margin: const EdgeInsets.only(bottom: 20),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            color: palette.highlightBg.withValues(
-              alpha: (pulse + wave * 0.15).clamp(0.15, 0.72),
-            ),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: palette.highlightBorder.withValues(alpha: 0.65),
-              width: 1.4,
-            ),
-          ),
-          child: child,
-        );
-      },
-      child: content,
     );
   }
 
@@ -1229,6 +1204,208 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
           color: color,
         ),
       ),
+    );
+  }
+}
+
+/// Memoized interactive paragraph widget:
+/// - Keeps its `LongPressGestureRecognizer` list alive across unrelated parent rebuilds
+/// - Only regenerates `InlineSpan` styles when `collectedWords`, `activeLongPressWord`,
+///   `prefs`, or `palette` changes.
+class _InteractiveParagraphItem extends StatefulWidget {
+  const _InteractiveParagraphItem({
+    super.key,
+    required this.tokens,
+    required this.paragraphIndex,
+    required this.paragraphText,
+    required this.collectedWords,
+    required this.activeLongPressWord,
+    required this.highlightWord,
+    required this.isJumpTarget,
+    required this.jumpHighlightCtrl,
+    required this.palette,
+    required this.prefs,
+    required this.onWordLongPress,
+  });
+
+  final List<_ParagraphToken> tokens;
+  final int paragraphIndex;
+  final String paragraphText;
+  final Set<String> collectedWords;
+  final String? activeLongPressWord;
+  final String? highlightWord;
+  final bool isJumpTarget;
+  final AnimationController jumpHighlightCtrl;
+  final LexiPalette palette;
+  final ReaderPreferences prefs;
+  final Future<void> Function({
+    required String rawWord,
+    required int paragraphIndex,
+    required String paragraphText,
+  })
+  onWordLongPress;
+
+  @override
+  State<_InteractiveParagraphItem> createState() =>
+      _InteractiveParagraphItemState();
+}
+
+class _InteractiveParagraphItemState extends State<_InteractiveParagraphItem> {
+  final List<LongPressGestureRecognizer> _recognizers = [];
+  List<InlineSpan> _cachedSpans = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _initRecognizers();
+    _rebuildSpans();
+  }
+
+  @override
+  void didUpdateWidget(covariant _InteractiveParagraphItem old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.tokens, widget.tokens)) {
+      _disposeRecognizers();
+      _initRecognizers();
+      _rebuildSpans();
+      return;
+    }
+    if (!identical(old.collectedWords, widget.collectedWords) ||
+        old.activeLongPressWord != widget.activeLongPressWord ||
+        old.highlightWord != widget.highlightWord ||
+        old.isJumpTarget != widget.isJumpTarget ||
+        old.palette != widget.palette ||
+        old.prefs.fontSize != widget.prefs.fontSize ||
+        old.prefs.lineHeight != widget.prefs.lineHeight) {
+      _rebuildSpans();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposeRecognizers();
+    super.dispose();
+  }
+
+  void _initRecognizers() {
+    for (final token in widget.tokens) {
+      if (!token.isWord) continue;
+      final rec =
+          LongPressGestureRecognizer(
+              duration: const Duration(milliseconds: 340),
+            )
+            ..onLongPress = () => widget.onWordLongPress(
+              rawWord: token.text,
+              paragraphIndex: widget.paragraphIndex,
+              paragraphText: widget.paragraphText,
+            );
+      _recognizers.add(rec);
+    }
+  }
+
+  void _disposeRecognizers() {
+    for (final r in _recognizers) {
+      r.dispose();
+    }
+    _recognizers.clear();
+  }
+
+  void _rebuildSpans() {
+    final spans = <InlineSpan>[];
+    final targetWordLower = widget.highlightWord?.toLowerCase();
+    final palette = widget.palette;
+    int recIdx = 0;
+
+    for (final token in widget.tokens) {
+      if (!token.isWord) {
+        spans.add(TextSpan(text: token.text));
+        continue;
+      }
+      final normalized = token.normalizedWord!;
+      final isCollected = widget.collectedWords.contains(normalized);
+      final isActive = widget.activeLongPressWord == normalized;
+      final isJumpWord =
+          widget.isJumpTarget &&
+          targetWordLower != null &&
+          normalized == targetWordLower;
+
+      spans.add(
+        TextSpan(
+          text: token.text,
+          recognizer: _recognizers[recIdx++],
+          style: isActive || isJumpWord || isCollected
+              ? TextStyle(
+                  backgroundColor: isActive || isJumpWord
+                      ? palette.highlightBg
+                      : palette.accentSoft.withValues(alpha: 0.72),
+                  decoration: TextDecoration.underline,
+                  decorationStyle: TextDecorationStyle.dotted,
+                  decorationColor: isJumpWord
+                      ? palette.highlightBorder
+                      : palette.accent,
+                  decorationThickness: 1.8,
+                  fontWeight: isJumpWord ? FontWeight.w700 : null,
+                )
+              : null,
+        ),
+      );
+    }
+    _cachedSpans = spans;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final content = Text.rich(
+      TextSpan(
+        style: TextStyle(
+          fontSize: widget.prefs.fontSize,
+          height: widget.prefs.lineHeight,
+          color: widget.palette.inkPrimary,
+          letterSpacing: 0.1,
+        ),
+        children: _cachedSpans,
+      ),
+    );
+
+    if (!widget.isJumpTarget) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 20),
+        child: content,
+      );
+    }
+
+    return AnimatedBuilder(
+      animation: widget.jumpHighlightCtrl,
+      builder: (context, child) {
+        final ctrl = widget.jumpHighlightCtrl;
+        final wave = ctrl.isAnimating
+            ? (0.5 - 0.5 * (1 - ctrl.value) * (1 - ctrl.value))
+            : 0.0;
+        final pulse = ctrl.isAnimating
+            ? ((1 - ctrl.value) *
+                  (0.5 +
+                      0.5 *
+                          ((ctrl.value * 4 * 3.14159).abs() % 2 < 1
+                              ? 1.0
+                              : 0.3)))
+            : 0.12;
+        return Container(
+          margin: const EdgeInsets.only(bottom: 20),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: widget.palette.highlightBg.withValues(
+              alpha: (pulse + wave * 0.15).clamp(0.15, 0.72),
+            ),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: widget.palette.highlightBorder.withValues(alpha: 0.65),
+              width: 1.4,
+            ),
+          ),
+          child: child,
+        );
+      },
+      child: content,
     );
   }
 }

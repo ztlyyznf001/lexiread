@@ -115,6 +115,7 @@ class VocabularyRepository {
       entry.toDb(),
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
+    _db.bumpRevision();
 
     if (existing == null || existing.isDeleted) {
       await _db.recordDailyStats(userId: userId, addWordsCollected: 1);
@@ -175,6 +176,7 @@ class VocabularyRepository {
       deleted.toDb(),
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
+    _db.bumpRevision();
 
     await _syncEngine.enqueueMutation(
       userId: userId,
@@ -217,6 +219,7 @@ class VocabularyRepository {
       where: 'id = ?',
       whereArgs: [vocabId],
     );
+    _db.bumpRevision();
 
     final updatedRows = await db.query(
       'vocabulary',

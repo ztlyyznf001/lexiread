@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../../features/auth/token_service.dart';
@@ -21,8 +22,17 @@ class AppDatabase {
   final int targetVersion;
 
   Database? _db;
+  bool _seedVerified = false;
+  int _dataRevision = 0;
+
+  static const _kSeedVersionPrefKey = 'lexi_db_seeded_version';
 
   bool get isOpen => _db != null && _db!.isOpen;
+  int get dataRevision => _dataRevision;
+
+  void bumpRevision() {
+    _dataRevision++;
+  }
 
   Future<Database> get database async {
     if (_db != null && _db!.isOpen) return _db!;
@@ -41,10 +51,13 @@ class AppDatabase {
         version: targetVersion,
         onConfigure: (db) async {
           await db.execute('PRAGMA foreign_keys = ON');
-          // Enable WAL on file-backed DBs for concurrent read/write safety & crash resilience.
+          // Enable WAL + memory-mapped I/O + 16MB page cache on file-backed DBs.
           if (dbPath != inMemoryDatabasePath) {
             await db.rawQuery('PRAGMA journal_mode = WAL');
             await db.execute('PRAGMA synchronous = NORMAL');
+            await db.execute('PRAGMA temp_store = MEMORY');
+            await db.rawQuery('PRAGMA cache_size = -16000');
+            await db.rawQuery('PRAGMA mmap_size = 67108864');
           }
         },
         onCreate: (db, version) async {
@@ -75,7 +88,15 @@ class AppDatabase {
 
   /// Idempotently seeds bundled articles + demo account & sample learning history
   /// on first launch so the app is immediately rich in airplane mode.
-  Future<void> seedInitialData({String? articlesJsonOverride}) async {
+  Future<void> seedInitialData({
+    String? articlesJsonOverride,
+    SharedPreferences? prefs,
+  }) async {
+    if (_seedVerified) return;
+    if (prefs != null && prefs.getInt(_kSeedVersionPrefKey) == targetVersion) {
+      _seedVerified = true;
+      return;
+    }
     final db = await database;
     final now = DateTime.now().millisecondsSinceEpoch;
 
@@ -482,6 +503,12 @@ class AppDatabase {
         }
       });
     }
+
+    _seedVerified = true;
+    _dataRevision++;
+    if (prefs != null) {
+      await prefs.setInt(_kSeedVersionPrefKey, targetVersion);
+    }
   }
 
   /// Helper to format `YYYY-MM-DD` for local calendar date rollups.
@@ -519,6 +546,7 @@ class AppDatabase {
         now,
       ],
     );
+    _dataRevision++;
   }
 
   Future<void> close() async {

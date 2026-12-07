@@ -22,6 +22,15 @@ class ArticleRepository {
   final AppDatabase _db;
   final SyncEngine _syncEngine;
 
+  // In-memory catalog cache of bundled read-only articles for O(1) adjacent lookup
+  List<Article>? _orderedArticlesCache;
+  Map<String, int>? _articleIndexById;
+
+  void invalidateCatalogCache() {
+    _orderedArticlesCache = null;
+    _articleIndexById = null;
+  }
+
   /// Fetches paginated articles with joined per-user reading progress.
   Future<List<ArticleWithProgress>> fetchArticlesPage({
     required String userId,
@@ -119,16 +128,24 @@ class ArticleRepository {
   }
 
   Future<AdjacentArticles> fetchAdjacentArticles(String articleId) async {
-    final db = await _db.database;
-    final rows = await db.query(
-      'articles',
-      orderBy: 'published_at DESC, id ASC',
-    );
-    final idx = rows.indexWhere((r) => r['id'] == articleId);
-    if (idx < 0) return const AdjacentArticles();
+    if (_orderedArticlesCache == null || _articleIndexById == null) {
+      final db = await _db.database;
+      final rows = await db.query(
+        'articles',
+        orderBy: 'published_at DESC, id ASC',
+      );
+      final articles = rows.map(Article.fromDb).toList(growable: false);
+      _orderedArticlesCache = articles;
+      _articleIndexById = {
+        for (int i = 0; i < articles.length; i++) articles[i].id: i,
+      };
+    }
+    final idx = _articleIndexById![articleId];
+    if (idx == null) return const AdjacentArticles();
+    final list = _orderedArticlesCache!;
     return AdjacentArticles(
-      previous: idx > 0 ? Article.fromDb(rows[idx - 1]) : null,
-      next: idx < rows.length - 1 ? Article.fromDb(rows[idx + 1]) : null,
+      previous: idx > 0 ? list[idx - 1] : null,
+      next: idx < list.length - 1 ? list[idx + 1] : null,
     );
   }
 
@@ -189,6 +206,7 @@ class ArticleRepository {
       updated.toDb(),
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
+    _db.bumpRevision();
 
     if (addReadSeconds > 0 || newlyCompleted) {
       await _db.recordDailyStats(

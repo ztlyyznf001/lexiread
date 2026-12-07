@@ -16,10 +16,14 @@ Future<void> main() async {
   final launchStopwatch = Stopwatch()..start();
   WidgetsFlutterBinding.ensureInitialized();
 
-  final prefs = await SharedPreferences.getInstance();
   final appDb = AppDatabase();
-  await appDb.database;
-  await appDb.seedInitialData();
+  // Parallelize SharedPreferences + SQLite open to cut cold-start blocking time
+  final boot = await Future.wait<dynamic>([
+    SharedPreferences.getInstance(),
+    appDb.database,
+  ]);
+  final prefs = boot[0] as SharedPreferences;
+  await appDb.seedInitialData(prefs: prefs);
 
   final perfMonitor = PerformanceMonitor()..attach();
 
