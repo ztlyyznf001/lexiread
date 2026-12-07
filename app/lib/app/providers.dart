@@ -6,11 +6,13 @@ import '../core/analytics/analytics_service.dart';
 import '../core/analytics/performance_monitor.dart';
 import '../core/db/app_database.dart';
 import '../core/network/network_state.dart';
+import '../core/speech/offline_tts_service.dart';
 import '../core/sync/sync_engine.dart';
 import '../features/articles/article_list_provider.dart';
 import '../features/articles/article_repository.dart';
 import '../features/auth/auth_provider.dart';
 import '../features/auth/auth_repository.dart';
+import '../features/auth/token_storage.dart';
 import '../features/insights/insights_repository.dart';
 import '../features/vocabulary/dictionary_service.dart';
 import '../features/vocabulary/vocabulary_provider.dart';
@@ -33,6 +35,10 @@ final performanceMonitorProvider = ChangeNotifierProvider<PerformanceMonitor>(
 
 final dictionaryServiceProvider = Provider<DictionaryService>(
   (ref) => DictionaryService(),
+);
+
+final offlineTtsServiceProvider = Provider<OfflineTtsService>(
+  (ref) => OfflineTtsService(),
 );
 
 /// Reader typography & theme preferences persisted in SharedPreferences.
@@ -84,6 +90,7 @@ final networkProvider =
 final syncEngineProvider = ChangeNotifierProvider<SyncEngine>((ref) {
   return SyncEngine(
     db: ref.watch(appDatabaseProvider),
+    prefs: ref.watch(sharedPreferencesProvider),
     readNetwork: () => ref.read(networkProvider),
   );
 });
@@ -108,9 +115,11 @@ final analyticsServiceProvider = ChangeNotifierProvider<AnalyticsService>((
 });
 
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
+  final prefs = ref.watch(sharedPreferencesProvider);
   return AuthRepository(
     db: ref.watch(appDatabaseProvider),
-    prefs: ref.watch(sharedPreferencesProvider),
+    prefs: prefs,
+    tokenStorage: SecureTokenStorage(fallbackPrefs: prefs),
     readNetwork: () => ref.read(networkProvider),
   );
 });

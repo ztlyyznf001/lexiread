@@ -55,10 +55,25 @@ test('Auth register & login returns signed JWT token', async () => {
 test('Sync push resolves reading_progress & vocabulary conflicts deterministically', async () => {
   const srv = await startTestServer();
   try {
+    const login = await fetch(`${srv.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'reader@lexiread.app',
+        password: 'Lexi1234!',
+      }),
+    });
+    assert.equal(login.status, 200);
+    const { token } = await login.json();
+    const authHeaders = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    };
+
     // Device A pushes completed article with 300s read time
     const pushA = await fetch(`${srv.baseUrl}/api/sync/push`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders,
       body: JSON.stringify({
         user_id: 'usr_demo_lexiread',
         reading_progress: [
@@ -103,7 +118,7 @@ test('Sync push resolves reading_progress & vocabulary conflicts deterministical
     // and soft-deletes 'pragmatic' with newer updated_at
     const pushB = await fetch(`${srv.baseUrl}/api/sync/push`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders,
       body: JSON.stringify({
         user_id: 'usr_demo_lexiread',
         reading_progress: [
@@ -148,8 +163,10 @@ test('Sync push resolves reading_progress & vocabulary conflicts deterministical
     assert.equal(pushBBody.conflicts_resolved, 2);
 
     const pull = await fetch(
-      `${srv.baseUrl}/api/sync/pull?user_id=usr_demo_lexiread`,
+      `${srv.baseUrl}/api/sync/pull?user_id=usr_demo_lexiread&since=0`,
+      { headers: authHeaders },
     );
+    assert.equal(pull.status, 200);
     const pullBody = await pull.json();
     const prog = pullBody.reading_progress[0];
     // Hybrid merge: completion stays true, total_read_seconds never regresses (max 300), version bumped to 3
@@ -162,6 +179,79 @@ test('Sync push resolves reading_progress & vocabulary conflicts deterministical
     const vocab = pullBody.vocabulary[0];
     assert.equal(vocab.is_deleted, 1);
     assert.equal(vocab.version, 2);
+
+    // Incremental `since` cursor returns empty delta once caught up
+    const pullDelta = await fetch(
+      `${srv.baseUrl}/api/sync/pull?user_id=usr_demo_lexiread&since=${pullBody.server_ts}`,
+      { headers: authHeaders },
+    );
+    assert.equal(pullDelta.status, 200);
+    const deltaBody = await pullDelta.json();
+    assert.equal(deltaBody.reading_progress.length, 0);
+    assert.equal(deltaBody.vocabulary.length, 0);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Sync endpoints enforce Bearer JWT auth (401) and anti-IDOR user isolation (403)', async () => {
+  const srv = await startTestServer();
+  try {
+    // Missing token -> 401
+    const noAuthPush = await fetch(`${srv.baseUrl}/api/sync/push`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user_id: 'usr_demo_lexiread' }),
+    });
+    assert.equal(noAuthPush.status, 401);
+
+    const noAuthPull = await fetch(
+      `${srv.baseUrl}/api/sync/pull?user_id=usr_demo_lexiread`,
+    );
+    assert.equal(noAuthPull.status, 401);
+
+    // Tampered token -> 401
+    const badAuthPull = await fetch(
+      `${srv.baseUrl}/api/sync/pull?user_id=usr_demo_lexiread`,
+      { headers: { Authorization: 'Bearer a.b.tampered' } },
+    );
+    assert.equal(badAuthPull.status, 401);
+
+    // Valid token for demo user attempting cross-user push/pull -> 403
+    const login = await fetch(`${srv.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'reader@lexiread.app',
+        password: 'Lexi1234!',
+      }),
+    });
+    const { token } = await login.json();
+
+    const idorPull = await fetch(
+      `${srv.baseUrl}/api/sync/pull?user_id=usr_victim_other`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+    assert.equal(idorPull.status, 403);
+
+    const idorPush = await fetch(`${srv.baseUrl}/api/sync/push`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        user_id: 'usr_demo_lexiread',
+        reading_progress: [
+          {
+            user_id: 'usr_victim_other',
+            article_id: 'art_tech_01',
+            progress_percent: 0.9,
+          },
+        ],
+      }),
+    });
+    assert.equal(idorPush.status, 403);
   } finally {
     await srv.close();
   }

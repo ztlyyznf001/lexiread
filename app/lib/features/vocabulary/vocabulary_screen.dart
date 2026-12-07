@@ -175,6 +175,12 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
                           child: _VocabCard(
                             entry: item,
                             palette: palette,
+                            onSpeak: () {
+                              HapticFeedback.selectionClick();
+                              ref
+                                  .read(offlineTtsServiceProvider)
+                                  .speakWord(item.word);
+                            },
                             onJumpSource: () => _jumpToSource(item),
                             onDelete: () => _deleteWithUndo(item),
                           ),
@@ -193,12 +199,14 @@ class _VocabCard extends StatelessWidget {
   const _VocabCard({
     required this.entry,
     required this.palette,
+    required this.onSpeak,
     required this.onJumpSource,
     required this.onDelete,
   });
 
   final VocabularyEntry entry;
   final LexiPalette palette;
+  final VoidCallback onSpeak;
   final VoidCallback onJumpSource;
   final VoidCallback onDelete;
 
@@ -260,6 +268,17 @@ class _VocabCard extends StatelessWidget {
                       ),
                     ),
                   ],
+                ),
+              ),
+              IconButton(
+                key: Key('vocab_speak_${entry.wordNormalized}'),
+                tooltip: '离线发音',
+                visualDensity: VisualDensity.compact,
+                onPressed: onSpeak,
+                icon: Icon(
+                  Icons.volume_up_rounded,
+                  size: 19,
+                  color: palette.accent,
                 ),
               ),
               IconButton(

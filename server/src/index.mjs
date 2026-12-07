@@ -28,6 +28,38 @@ function signHmac(data) {
     .digest('base64url');
 }
 
+function verifyJwt(token) {
+  if (typeof token !== 'string') return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const [header, payload, rawSig] = parts;
+  const expectedSig = signHmac(`${header}.${payload}`);
+  const providedSig = rawSig.replace(/=+$/g, '');
+  const expectedBuf = Buffer.from(expectedSig, 'utf8');
+  const providedBuf = Buffer.from(providedSig, 'utf8');
+  if (expectedBuf.length !== providedBuf.length) return null;
+  if (!crypto.timingSafeEqual(expectedBuf, providedBuf)) return null;
+  try {
+    const claims = JSON.parse(
+      Buffer.from(payload, 'base64url').toString('utf8'),
+    );
+    if (!claims || typeof claims.sub !== 'string' || !claims.sub) return null;
+    if (!Number.isFinite(Number(claims.exp)) || Number(claims.exp) <= Date.now()) {
+      return null;
+    }
+    return claims;
+  } catch {
+    return null;
+  }
+}
+
+function authenticateRequest(req) {
+  const authHeader = String(req.headers.authorization || '').trim();
+  if (!authHeader.startsWith('Bearer ')) return null;
+  const token = authHeader.slice(7).trim();
+  return verifyJwt(token);
+}
+
 function issueJwt({ userId, email, displayName }) {
   const now = Date.now();
   const expiresAt = now + TOKEN_TTL_MS;
@@ -417,11 +449,38 @@ export function createAppServer({ dbPath = ':memory:' } = {}) {
       }
 
       if (req.method === 'POST' && url.pathname === '/api/sync/push') {
+        const claims = authenticateRequest(req);
+        if (!claims) {
+          return sendJson(res, 401, {
+            error: 'Unauthorized: valid Bearer JWT required',
+          });
+        }
         const body = await readJsonBody(req);
+        if (body.user_id && String(body.user_id) !== claims.sub) {
+          return sendJson(res, 403, {
+            error: 'Forbidden: cross-user push rejected',
+          });
+        }
         const progressList = Array.isArray(body.reading_progress)
           ? body.reading_progress
           : [];
         const vocabList = Array.isArray(body.vocabulary) ? body.vocabulary : [];
+        for (const item of progressList) {
+          if (item.user_id && String(item.user_id) !== claims.sub) {
+            return sendJson(res, 403, {
+              error: 'Forbidden: cross-user reading_progress row rejected',
+            });
+          }
+          item.user_id = claims.sub;
+        }
+        for (const item of vocabList) {
+          if (item.user_id && String(item.user_id) !== claims.sub) {
+            return sendJson(res, 403, {
+              error: 'Forbidden: cross-user vocabulary row rejected',
+            });
+          }
+          item.user_id = claims.sub;
+        }
 
         // Single atomic WAL transaction for all progress + vocabulary upserts
         const conflictsResolved = runInTransaction(db, () => {
@@ -487,7 +546,19 @@ export function createAppServer({ dbPath = ':memory:' } = {}) {
       }
 
       if (req.method === 'GET' && url.pathname === '/api/sync/pull') {
-        const userId = url.searchParams.get('user_id') || '';
+        const claims = authenticateRequest(req);
+        if (!claims) {
+          return sendJson(res, 401, {
+            error: 'Unauthorized: valid Bearer JWT required',
+          });
+        }
+        const requestedUserId = url.searchParams.get('user_id') || '';
+        if (requestedUserId && requestedUserId !== claims.sub) {
+          return sendJson(res, 403, {
+            error: 'Forbidden: cross-user pull rejected',
+          });
+        }
+        const userId = requestedUserId || claims.sub;
         const since = Number(url.searchParams.get('since') || 0);
         const readingProgress = stmts.pullProg.all(userId, since);
         const vocabulary = stmts.pullVocab.all(userId, since);

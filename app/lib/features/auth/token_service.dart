@@ -56,10 +56,10 @@ class TokenService {
   }) {
     final issuedAtDt = now ?? DateTime.now();
     final expiresAtDt = issuedAtDt.add(ttl);
-    final header = base64Url.encode(
+    final header = _encodeNoPadding(
       utf8.encode(jsonEncode({'alg': 'HS256', 'typ': 'JWT'})),
     );
-    final payload = base64Url.encode(
+    final payload = _encodeNoPadding(
       utf8.encode(
         jsonEncode({
           'sub': userId,
@@ -84,7 +84,8 @@ class TokenService {
     final parts = token.split('.');
     if (parts.length != 3) return null;
     final expectedSig = _sign('${parts[0]}.${parts[1]}');
-    if (parts[2] != expectedSig) return null;
+    final providedSig = parts[2].replaceAll('=', '');
+    if (!_constantTimeEquals(providedSig, expectedSig)) return null;
     try {
       final decoded =
           jsonDecode(
@@ -110,6 +111,19 @@ class TokenService {
   static String _sign(String data) {
     final hmac = Hmac(sha256, utf8.encode(_jwtSecret));
     final digest = hmac.convert(utf8.encode(data));
-    return base64Url.encode(digest.bytes);
+    return _encodeNoPadding(digest.bytes);
+  }
+
+  static String _encodeNoPadding(List<int> bytes) {
+    return base64Url.encode(bytes).replaceAll('=', '');
+  }
+
+  static bool _constantTimeEquals(String a, String b) {
+    if (a.length != b.length) return false;
+    int diff = 0;
+    for (int i = 0; i < a.length; i++) {
+      diff |= a.codeUnitAt(i) ^ b.codeUnitAt(i);
+    }
+    return diff == 0;
   }
 }

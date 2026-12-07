@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../app/theme.dart';
 import '../../core/widgets/progress_widgets.dart';
@@ -14,6 +15,8 @@ class WordLookupSheet extends StatefulWidget {
     required this.initiallyCollected,
     required this.palette,
     required this.onToggleCollect,
+    this.onSpeakWord,
+    this.onSpeakSentence,
   });
 
   final String rawWord;
@@ -22,6 +25,8 @@ class WordLookupSheet extends StatefulWidget {
   final bool initiallyCollected;
   final LexiPalette palette;
   final Future<bool> Function(bool nextCollected) onToggleCollect;
+  final VoidCallback? onSpeakWord;
+  final VoidCallback? onSpeakSentence;
 
   static Future<void> show(
     BuildContext context, {
@@ -31,6 +36,8 @@ class WordLookupSheet extends StatefulWidget {
     required bool initiallyCollected,
     required LexiPalette palette,
     required Future<bool> Function(bool nextCollected) onToggleCollect,
+    VoidCallback? onSpeakWord,
+    VoidCallback? onSpeakSentence,
   }) {
     return showModalBottomSheet(
       context: context,
@@ -43,6 +50,8 @@ class WordLookupSheet extends StatefulWidget {
         initiallyCollected: initiallyCollected,
         palette: palette,
         onToggleCollect: onToggleCollect,
+        onSpeakWord: onSpeakWord,
+        onSpeakSentence: onSpeakSentence,
       ),
     );
   }
@@ -125,6 +134,44 @@ class _WordLookupSheetState extends State<WordLookupSheet> {
                               color: p.inkPrimary,
                             ),
                           ),
+                          if (widget.onSpeakWord != null)
+                            InkWell(
+                              key: const Key('lookup_speak_word_btn'),
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                widget.onSpeakWord?.call();
+                              },
+                              borderRadius: BorderRadius.circular(18),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: p.accentSoft,
+                                  borderRadius: BorderRadius.circular(18),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.volume_up_rounded,
+                                      size: 15,
+                                      color: p.accent,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      '离线发音',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: p.accent,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
                           if (showLemma)
                             Container(
                               padding: const EdgeInsets.symmetric(
@@ -237,14 +284,46 @@ class _WordLookupSheetState extends State<WordLookupSheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      '原文例句',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.5,
-                        color: p.inkMuted,
-                      ),
+                    Row(
+                      children: [
+                        Text(
+                          '原文例句',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.5,
+                            color: p.inkMuted,
+                          ),
+                        ),
+                        const Spacer(),
+                        if (widget.onSpeakSentence != null)
+                          GestureDetector(
+                            key: const Key('lookup_speak_sentence_btn'),
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              widget.onSpeakSentence?.call();
+                            },
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.record_voice_over_rounded,
+                                  size: 13.5,
+                                  color: p.accent,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  '朗读例句',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: p.accent,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
                     ),
                     const SizedBox(height: 4),
                     Text(

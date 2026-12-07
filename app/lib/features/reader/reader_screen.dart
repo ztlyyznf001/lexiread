@@ -582,6 +582,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     );
     final alreadyCollected = _collectedWords.contains(normalized);
 
+    final tts = ref.read(offlineTtsServiceProvider);
     await WordLookupSheet.show(
       context,
       rawWord: rawWord,
@@ -589,6 +590,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       contextSentence: contextSentence,
       initiallyCollected: alreadyCollected,
       palette: palette,
+      onSpeakWord: () => tts.speakWord(rawWord),
+      onSpeakSentence: () => tts.speakSentence(contextSentence),
       onToggleCollect: (nextCollected) async {
         final vocabNotifier = ref.read(vocabularyProvider.notifier);
         if (nextCollected) {

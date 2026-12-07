@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
@@ -40,15 +41,21 @@ class SyncEngine extends ChangeNotifier {
   SyncEngine({
     required AppDatabase db,
     required NetworkConfigState Function() readNetwork,
+    SharedPreferences? prefs,
     http.Client? httpClient,
   }) : _db = db,
        _readNetwork = readNetwork,
+       _prefs = prefs,
        _http = httpClient ?? http.Client();
+
+  static const _kSyncCursorPrefix = 'lexi_last_sync_ts_';
 
   final AppDatabase _db;
   final NetworkConfigState Function() _readNetwork;
+  final SharedPreferences? _prefs;
   final http.Client _http;
   final _uuid = const Uuid();
+  final Map<String, int> _cursorFallback = {};
 
   bool _isSyncing = false;
   SyncResult? _lastResult;
@@ -57,6 +64,23 @@ class SyncEngine extends ChangeNotifier {
   bool get isSyncing => _isSyncing;
   SyncResult? get lastResult => _lastResult;
   int get pendingOutboxCount => _pendingOutboxCount;
+
+  /// Returns the last persisted incremental pull cursor (`since` epoch ms) for [userId].
+  int lastSyncTimestamp(String userId) {
+    final prefs = _prefs;
+    if (prefs != null) {
+      return prefs.getInt('$_kSyncCursorPrefix$userId') ?? 0;
+    }
+    return _cursorFallback[userId] ?? 0;
+  }
+
+  Future<void> _saveLastSyncTimestamp(String userId, int serverTs) async {
+    _cursorFallback[userId] = serverTs;
+    final prefs = _prefs;
+    if (prefs != null) {
+      await prefs.setInt('$_kSyncCursorPrefix$userId', serverTs);
+    }
+  }
 
   Future<void> enqueueMutation({
     required String userId,
@@ -225,97 +249,102 @@ class SyncEngine extends ChangeNotifier {
       final pushData = jsonDecode(pushResp.body) as Map<String, dynamic>;
       int conflictsResolved = (pushData['conflicts_resolved'] as int?) ?? 0;
 
-      // Pull server snapshot and apply deterministic merge
+      // Pull incremental delta since last persisted server cursor
+      final sinceTs = lastSyncTimestamp(userId);
       final pullResp = await _http
           .get(
-            Uri.parse('${net.serverBaseUrl}/api/sync/pull?user_id=$userId'),
+            Uri.parse(
+              '${net.serverBaseUrl}/api/sync/pull?user_id=$userId&since=$sinceTs',
+            ),
             headers: headers,
           )
           .timeout(const Duration(seconds: 5));
 
-      int pulled = 0;
-      if (pullResp.statusCode == 200) {
-        final pullData = jsonDecode(pullResp.body) as Map<String, dynamic>;
-        final remoteProgress =
-            (pullData['reading_progress'] as List<dynamic>? ?? []);
-        final remoteVocab = (pullData['vocabulary'] as List<dynamic>? ?? []);
-
-        await db.transaction((txn) async {
-          for (final item in remoteProgress) {
-            final map = Map<String, Object?>.from(item as Map);
-            final remote = ReadingProgress.fromDb(map);
-            final localRows = await txn.query(
-              'reading_progress',
-              where: 'user_id = ? AND article_id = ?',
-              whereArgs: [remote.userId, remote.articleId],
-              limit: 1,
-            );
-            if (localRows.isEmpty) {
-              await txn.insert(
-                'reading_progress',
-                remote.copyWith(syncStatus: 'synced').toDb(),
-                conflictAlgorithm: ConflictAlgorithm.replace,
-              );
-            } else {
-              final local = ReadingProgress.fromDb(localRows.first);
-              final merged = ConflictResolver.mergeReadingProgress(
-                local: local,
-                remote: remote,
-              );
-              await txn.insert(
-                'reading_progress',
-                merged.toDb(),
-                conflictAlgorithm: ConflictAlgorithm.replace,
-              );
-            }
-            pulled++;
-          }
-
-          for (final item in remoteVocab) {
-            final map = Map<String, Object?>.from(item as Map);
-            final remote = VocabularyEntry.fromDb(map);
-            final localRows = await txn.query(
-              'vocabulary',
-              where: 'user_id = ? AND word_normalized = ? AND article_id = ?',
-              whereArgs: [
-                remote.userId,
-                remote.wordNormalized,
-                remote.articleId,
-              ],
-              limit: 1,
-            );
-            if (localRows.isEmpty) {
-              await txn.insert(
-                'vocabulary',
-                remote.toDb()..['sync_status'] = 'synced',
-                conflictAlgorithm: ConflictAlgorithm.replace,
-              );
-            } else {
-              final local = VocabularyEntry.fromDb(localRows.first);
-              final merged = ConflictResolver.mergeVocabulary(
-                local: local,
-                remote: remote,
-              );
-              await txn.insert(
-                'vocabulary',
-                merged.toDb(),
-                conflictAlgorithm: ConflictAlgorithm.replace,
-              );
-            }
-            pulled++;
-          }
-
-          await txn.update(
-            'sync_outbox',
-            {
-              'status': 'synced',
-              'updated_at': DateTime.now().millisecondsSinceEpoch,
-            },
-            where: "user_id = ? AND status = 'pending'",
-            whereArgs: [userId],
-          );
-        });
+      if (pullResp.statusCode < 200 || pullResp.statusCode >= 300) {
+        throw Exception('Sync pull failed: HTTP ${pullResp.statusCode}');
       }
+
+      int pulled = 0;
+      final pullData = jsonDecode(pullResp.body) as Map<String, dynamic>;
+      final remoteProgress =
+          (pullData['reading_progress'] as List<dynamic>? ?? []);
+      final remoteVocab = (pullData['vocabulary'] as List<dynamic>? ?? []);
+      final nextServerTs =
+          (pullData['server_ts'] as num?)?.toInt() ??
+          DateTime.now().millisecondsSinceEpoch;
+
+      await db.transaction((txn) async {
+        for (final item in remoteProgress) {
+          final map = Map<String, Object?>.from(item as Map);
+          final remote = ReadingProgress.fromDb(map);
+          final localRows = await txn.query(
+            'reading_progress',
+            where: 'user_id = ? AND article_id = ?',
+            whereArgs: [remote.userId, remote.articleId],
+            limit: 1,
+          );
+          if (localRows.isEmpty) {
+            await txn.insert(
+              'reading_progress',
+              remote.copyWith(syncStatus: 'synced').toDb(),
+              conflictAlgorithm: ConflictAlgorithm.replace,
+            );
+          } else {
+            final local = ReadingProgress.fromDb(localRows.first);
+            final merged = ConflictResolver.mergeReadingProgress(
+              local: local,
+              remote: remote,
+            );
+            await txn.insert(
+              'reading_progress',
+              merged.toDb(),
+              conflictAlgorithm: ConflictAlgorithm.replace,
+            );
+          }
+          pulled++;
+        }
+
+        for (final item in remoteVocab) {
+          final map = Map<String, Object?>.from(item as Map);
+          final remote = VocabularyEntry.fromDb(map);
+          final localRows = await txn.query(
+            'vocabulary',
+            where: 'user_id = ? AND word_normalized = ? AND article_id = ?',
+            whereArgs: [remote.userId, remote.wordNormalized, remote.articleId],
+            limit: 1,
+          );
+          if (localRows.isEmpty) {
+            await txn.insert(
+              'vocabulary',
+              remote.toDb()..['sync_status'] = 'synced',
+              conflictAlgorithm: ConflictAlgorithm.replace,
+            );
+          } else {
+            final local = VocabularyEntry.fromDb(localRows.first);
+            final merged = ConflictResolver.mergeVocabulary(
+              local: local,
+              remote: remote,
+            );
+            await txn.insert(
+              'vocabulary',
+              merged.toDb(),
+              conflictAlgorithm: ConflictAlgorithm.replace,
+            );
+          }
+          pulled++;
+        }
+
+        await txn.update(
+          'sync_outbox',
+          {
+            'status': 'synced',
+            'updated_at': DateTime.now().millisecondsSinceEpoch,
+          },
+          where: "user_id = ? AND status = 'pending'",
+          whereArgs: [userId],
+        );
+      });
+      await _saveLastSyncTimestamp(userId, nextServerTs);
 
       await refreshPendingCount();
       final res = SyncResult(

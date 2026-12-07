@@ -9,6 +9,7 @@ import '../../core/db/app_database.dart';
 import '../../core/db/models.dart';
 import '../../core/network/network_state.dart';
 import 'token_service.dart';
+import 'token_storage.dart';
 
 class AuthException implements Exception {
   AuthException(this.message);
@@ -23,31 +24,30 @@ class AuthRepository {
     required AppDatabase db,
     required SharedPreferences prefs,
     required NetworkConfigState Function() readNetwork,
+    TokenStorage? tokenStorage,
     http.Client? httpClient,
   }) : _db = db,
-       _prefs = prefs,
+       _tokenStorage = tokenStorage ?? SecureTokenStorage(fallbackPrefs: prefs),
        _readNetwork = readNetwork,
        _http = httpClient ?? http.Client();
 
-  static const _kTokenKey = 'lexi_auth_token';
-  static const _kUserIdKey = 'lexi_auth_user_id';
-
   final AppDatabase _db;
-  final SharedPreferences _prefs;
+  final TokenStorage _tokenStorage;
   final NetworkConfigState Function() _readNetwork;
   final http.Client _http;
   final _uuid = const Uuid();
 
+  String get tokenStorageBackend => _tokenStorage.backendLabel;
+
   /// Restores persisted auth session on cold start without requiring network.
   Future<AppUser?> restoreSession() async {
-    final token = _prefs.getString(_kTokenKey);
-    final userId = _prefs.getString(_kUserIdKey);
-    if (token == null || token.isEmpty || userId == null || userId.isEmpty) {
+    final session = await _tokenStorage.readSession();
+    if (session == null) {
       return null;
     }
 
-    final verified = TokenService.verifyToken(token);
-    if (verified == null || verified.userId != userId) {
+    final verified = TokenService.verifyToken(session.token);
+    if (verified == null || verified.userId != session.userId) {
       await _clearPersistedSession();
       return null;
     }
@@ -56,7 +56,7 @@ class AuthRepository {
     final rows = await db.query(
       'users',
       where: 'id = ?',
-      whereArgs: [userId],
+      whereArgs: [session.userId],
       limit: 1,
     );
     if (rows.isEmpty) {
@@ -275,13 +275,11 @@ class AuthRepository {
   }
 
   Future<void> _persistSession(String userId, String token) async {
-    await _prefs.setString(_kUserIdKey, userId);
-    await _prefs.setString(_kTokenKey, token);
+    await _tokenStorage.writeSession(userId: userId, token: token);
   }
 
   Future<void> _clearPersistedSession() async {
-    await _prefs.remove(_kUserIdKey);
-    await _prefs.remove(_kTokenKey);
+    await _tokenStorage.clearSession();
   }
 
   bool _isValidEmail(String email) {
