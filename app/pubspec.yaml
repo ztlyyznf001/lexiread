@@ -4,7 +4,9 @@ publish_to: 'none'
 version: 1.0.0+1
 
 environment:
-  sdk: ^3.12.2
+  # Locked to the shared Dart 3.12.x baseline supported by both official Flutter 3.44.x
+  # and OpenHarmony-SIG Flutter 3.44.9+ohos-1.0.0 (see ../tool/sdk_versions.env).
+  sdk: ">=3.12.2 <3.13.0"
 
 dependencies:
   flutter:

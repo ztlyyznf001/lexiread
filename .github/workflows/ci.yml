@@ -17,12 +17,35 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
+      - name: Load pinned SDK versions
+        id: versions
+        working-directory: .
+        run: |
+          set -a
+          . ./tool/sdk_versions.env
+          set +a
+          echo "flutter_version=$FLUTTER_STD_VERSION" >> "$GITHUB_OUTPUT"
+          echo "flutter_channel=$FLUTTER_STD_CHANNEL" >> "$GITHUB_OUTPUT"
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.44.4'
-          channel: stable
+          flutter-version: ${{ steps.versions.outputs.flutter_version }}
+          channel: ${{ steps.versions.outputs.flutter_channel }}
           cache: true
+
+      - name: Verify OHOS overrides pin immutable commit SHAs
+        working-directory: .
+        run: |
+          python3 - <<'PY'
+          import re, pathlib, sys
+          text = pathlib.Path("app/ohos/pubspec_overrides.ohos.yaml").read_text()
+          refs = re.findall(r'ref:\s*"([^"]+)"', text)
+          assert len(refs) == 3, f"Expected 3 OHOS plugin refs, found {refs}"
+          for ref in refs:
+              assert re.fullmatch(r'[0-9a-f]{40}', ref), f"Unpinned OHOS ref: {ref}"
+          print("Verified 3 immutable OHOS plugin commit SHAs:", refs)
+          PY
 
       - name: Install SQLite3 for sqflite_common_ffi tests
         run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
@@ -49,17 +72,28 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Setup Java 17
+      - name: Load pinned SDK versions
+        id: versions
+        working-directory: .
+        run: |
+          set -a
+          . ./tool/sdk_versions.env
+          set +a
+          echo "flutter_version=$FLUTTER_STD_VERSION" >> "$GITHUB_OUTPUT"
+          echo "flutter_channel=$FLUTTER_STD_CHANNEL" >> "$GITHUB_OUTPUT"
+          echo "java_version=$JAVA_CI_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: ${{ steps.versions.outputs.java_version }}
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.44.4'
-          channel: stable
+          flutter-version: ${{ steps.versions.outputs.flutter_version }}
+          channel: ${{ steps.versions.outputs.flutter_channel }}
           cache: true
 
       - name: Install Flutter dependencies
@@ -75,10 +109,18 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
+      - name: Load pinned SDK versions
+        id: versions
+        run: |
+          set -a
+          . ./tool/sdk_versions.env
+          set +a
+          echo "node_version=$NODE_CI_VERSION" >> "$GITHUB_OUTPUT"
+
       - name: Setup Node.js
         uses: actions/setup-node@v5
         with:
-          node-version: '22'
+          node-version: ${{ steps.versions.outputs.node_version }}
 
       - name: Run Sync & Analytics Server integration tests
         run: node --test server/test/sync.test.mjs

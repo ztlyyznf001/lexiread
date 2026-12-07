@@ -1,5 +1,11 @@
+val useCnMirror = System.getenv("LEXIREAD_CN_MIRROR") == "1"
+
 allprojects {
     repositories {
+        if (useCnMirror) {
+            maven { url = uri("https://maven.aliyun.com/repository/google") }
+            maven { url = uri("https://maven.aliyun.com/repository/public") }
+        }
         google()
         mavenCentral()
     }

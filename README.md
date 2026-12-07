@@ -444,20 +444,34 @@ CREATE TABLE IF NOT EXISTS article_ai_enrichments (
 
 ### 3. HarmonyOS / OpenHarmony (`.hap`)
 仓库已内置完整的 HarmonyOS Stage 模型工程（[app/ohos/](app/ohos/)），包含：
-- **原生 ArkTS 通道**（[EntryAbility.ets](app/ohos/entry/src/main/ets/entryability/EntryAbility.ets)）：`com.lexiread/secure_storage`（`@kit.ArkData` 私有偏好仓）与 `com.lexiread/tts`（`@kit.CoreSpeechKit` 离线英语朗读），与 iOS/Android 能力对齐。
-- **鸿蒙适配插件覆盖**（[pubspec_overrides.ohos.yaml](app/ohos/pubspec_overrides.ohos.yaml)）：一键切换 `sqflite_ohos`、`shared_preferences_ohos` 与 `connectivity_plus`（`ohos` 实现），不污染 iOS/Android/CI。
-- **一键打包脚本**（[build_ohos_hap.sh](app/scripts/build_ohos_hap.sh)）：配合 OpenHarmony-SIG `oh-3.44.9-release` Flutter SDK 与 DevEco Studio（API 26）：
-  ```bash
-  cd app
-  FLUTTER_OHOS_HOME=/tmp/flutter_ohos ./scripts/build_ohos_hap.sh release
-  # 产物：app/ohos/entry/build/default/outputs/default/entry-default-unsigned.hap
-  ```
+- **原生 ArkTS 通道**（[EntryAbility.ets](app/ohos/entry/src/main/ets/entryability/EntryAbility.ets)）：`com.lexiread/secure_storage`（`@kit.ArkData` 私有偏好仓）与 `com.lexiread/tts`（`@kit.CoreSpeechKit` 三级英文 TTS 兜底：优先 `en-US` Laura `person: 8` → 离线缺失语音包时后台静默 `downloadVoice` 并即时降级预装双语 `zh-CN` 音色），与 iOS/Android 能力对齐。
+- **鸿蒙适配插件覆盖**（[pubspec_overrides.ohos.yaml](app/ohos/pubspec_overrides.ohos.yaml)）：三项鸿蒙插件均锁死到不可变 40 位 commit SHA（`sqflite_ohos`、`shared_preferences_ohos`、`connectivity_plus`），仅在编鸿蒙包时临时注入并在退出时自动清理，不污染 iOS/Android/CI。
 - **真机签名**：使用 DevEco Studio 打开 `app/ohos` → `File -> Project Structure -> Signing Configs` 勾选 `Automatically generate signature`（或配置华为 AGC Release 证书），即可产出已签名 `entry-default-signed.hap` 并安装至鸿蒙真机/上架华为应用市场。
 
-### 4. CI/CD 工程化
-仓库已集成 [.github/workflows/ci.yml](.github/workflows/ci.yml)（3 个并行 Job，Actions v5），在每次 `push` / `pull_request` 自动执行：
-- **Flutter Lint, Format & Tests**：Dart 格式检查 (`dart format --set-exit-if-changed`) + 静态分析 (`flutter analyze --fatal-warnings`) + 全量单元/Widget/性能基准测试 (`flutter test`)
-- **Android Debug APK Build**：Java 17 + Flutter 3.44.4 真实编译 Android Kotlin 原生通道与 Gradle Debug APK (`flutter build apk --debug`)，保证双端可构建
+### 4. 三端统一一键打包与 SDK 版本治理
+- **单一版本真源（[tool/sdk_versions.env](tool/sdk_versions.env)）**：统一锁定标准 Flutter (`3.44.4`)、OpenHarmony-SIG Flutter Tag (`3.44.9+ohos-1.0.0`)、共享 Dart 3.12.x 约束（`app/pubspec.yaml` 中 `">=3.12.2 <3.13.0"`）以及 CI 的 Java/Node 版本，本地脚本与 GitHub Actions CI 同源读取，杜绝双 SDK 漂移。
+- **持久化隔离缓存**：SDK、隔离 XDG 配置与国内 Gradle 镜像 init 脚本均缓存在 `~/.cache/lexiread/sdks/`，不修改全局 `~/.config/flutter`、`~/.gradle` 与用户签名证书；Android 端无法直连 Google Maven 时自动启用阿里云 + Flutter-CN 镜像。
+- **一键打包 Android + iOS + 鸿蒙**（[build_all.sh](app/scripts/build_all.sh)）：
+  ```bash
+  cd app
+  # 一键产出 Android (.apk) + iOS (.ipa) + HarmonyOS (.hap) 及 dist/SHA256SUMS.txt
+  ./scripts/build_all.sh --strict-sdk
+
+  # 常用参数示例
+  ./scripts/build_all.sh --mode debug                    # 打三端 Debug 包
+  ./scripts/build_all.sh --platforms android,ohos        # 只打指定平台
+  ./scripts/build_all.sh --signed --check                # 先跑全量测试，iOS 走 Xcode 签名 IPA
+  ```
+  所有产物与校验和统一输出到仓库根目录 `dist/`（已列入 `.gitignore`）：
+  - `dist/LexiRead-<version>-android-release.apk`
+  - `dist/LexiRead-<version>-ios-release-unsigned.ipa`（传 `--signed` 时输出 `-signed.ipa`）
+  - `dist/LexiRead-<version>-ohos-arm64-release-unsigned.hap`（DevEco 已配签名时自动输出 `-signed.hap`）
+  - `dist/SHA256SUMS.txt`
+
+### 5. CI/CD 工程化
+仓库已集成 [.github/workflows/ci.yml](.github/workflows/ci.yml)（3 个并行 Job，Actions v5，全部同源读取 [tool/sdk_versions.env](tool/sdk_versions.env)），在每次 `push` / `pull_request` 自动执行：
+- **Flutter Lint, Format & Tests**：版本清单读取 + 校验 3 个鸿蒙插件均为 40 位不可变 commit SHA + Dart 格式检查 (`dart format --set-exit-if-changed`) + 静态分析 (`flutter analyze --fatal-warnings`) + 全量单元/Widget/性能基准测试 (`flutter test`)
+- **Android Debug APK Build**：按版本清单安装 Java + Flutter 真实编译 Android Kotlin 原生通道与 Gradle Debug APK (`flutter build apk --debug`)，保证双端可构建
 - **Optional Node Sync Server & SQL Analytics**：Node 后端 JWT 鉴权/防越权/同步冲突/幂等集成测试 (`node --test`) + SQL 报表脚本验活。
 
 ---
