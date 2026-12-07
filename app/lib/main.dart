@@ -16,27 +16,74 @@ Future<void> main() async {
   final launchStopwatch = Stopwatch()..start();
   WidgetsFlutterBinding.ensureInitialized();
 
-  final appDb = AppDatabase();
-  // Parallelize SharedPreferences + SQLite open to cut cold-start blocking time
-  final boot = await Future.wait<dynamic>([
-    SharedPreferences.getInstance(),
-    appDb.database,
-  ]);
-  final prefs = boot[0] as SharedPreferences;
-  await appDb.seedInitialData(prefs: prefs);
+  try {
+    final appDb = AppDatabase();
+    // Parallelize SharedPreferences + SQLite open to cut cold-start blocking time
+    final boot = await Future.wait<dynamic>([
+      SharedPreferences.getInstance(),
+      appDb.database,
+    ]);
+    final prefs = boot[0] as SharedPreferences;
+    await appDb.seedInitialData(prefs: prefs);
 
-  final perfMonitor = PerformanceMonitor()..attach();
+    final perfMonitor = PerformanceMonitor()..attach();
 
-  runApp(
-    ProviderScope(
-      overrides: [
-        sharedPreferencesProvider.overrideWithValue(prefs),
-        appDatabaseProvider.overrideWithValue(appDb),
-        performanceMonitorProvider.overrideWith((ref) => perfMonitor),
-      ],
-      child: LexiReadApp(launchStopwatch: launchStopwatch),
-    ),
-  );
+    runApp(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          appDatabaseProvider.overrideWithValue(appDb),
+          performanceMonitorProvider.overrideWith((ref) => perfMonitor),
+        ],
+        child: LexiReadApp(launchStopwatch: launchStopwatch),
+      ),
+    );
+  } catch (err, st) {
+    debugPrint('LexiRead boot failed: $err\n$st');
+    runApp(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: Scaffold(
+          backgroundColor: const Color(0xFFFAF8F3),
+          body: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Center(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.error_outline_rounded,
+                        size: 48,
+                        color: Color(0xFFC85A32),
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'LexiRead 启动初始化失败',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        '$err',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: Colors.black54,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class LexiReadApp extends ConsumerStatefulWidget {

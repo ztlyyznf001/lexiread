@@ -50,57 +50,69 @@ class AppDatabase {
       options: OpenDatabaseOptions(
         version: targetVersion,
         onConfigure: (db) async {
-          await db.execute('PRAGMA foreign_keys = ON');
+          await _tryPragma(db, 'PRAGMA foreign_keys = ON');
           // Enable WAL + memory-mapped I/O + 16MB page cache on file-backed DBs.
+          // Wrapped gracefully because HarmonyOS RdbStore runs WAL by default and
+          // rejects PRAGMA queries through querySql().
           if (dbPath != inMemoryDatabasePath) {
-            await db.rawQuery('PRAGMA journal_mode = WAL');
-            await db.execute('PRAGMA synchronous = NORMAL');
-            await db.execute('PRAGMA temp_store = MEMORY');
-            await db.rawQuery('PRAGMA cache_size = -16000');
-            await db.rawQuery('PRAGMA mmap_size = 67108864');
+            await _tryPragma(
+              db,
+              'PRAGMA journal_mode = WAL',
+              useRawQuery: true,
+            );
+            await _tryPragma(db, 'PRAGMA synchronous = NORMAL');
+            await _tryPragma(db, 'PRAGMA temp_store = MEMORY');
+            await _tryPragma(
+              db,
+              'PRAGMA cache_size = -16000',
+              useRawQuery: true,
+            );
+            await _tryPragma(
+              db,
+              'PRAGMA mmap_size = 67108864',
+              useRawQuery: true,
+            );
           }
         },
         onCreate: (db, version) async {
-          await db.transaction((txn) async {
-            for (final sql in kSchemaV1Statements) {
-              await txn.execute(sql);
+          // sqflite already runs onCreate inside an atomic transaction; avoid
+          // nested db.transaction() calls which can fail on HarmonyOS RdbStore.
+          for (final sql in kSchemaV1Statements) {
+            await db.execute(sql);
+          }
+          if (version >= 2) {
+            for (final sql in kSchemaV2MigrationStatements) {
+              await db.execute(sql);
             }
-            if (version >= 2) {
-              for (final sql in kSchemaV2MigrationStatements) {
-                await txn.execute(sql);
-              }
+          }
+          if (version >= 3) {
+            for (final sql in kSchemaV3MigrationStatements) {
+              await _executeOptionalFts(db, sql);
             }
-            if (version >= 3) {
-              for (final sql in kSchemaV3MigrationStatements) {
-                await txn.execute(sql);
-              }
+          }
+          if (version >= 4) {
+            for (final sql in kSchemaV4MigrationStatements) {
+              await db.execute(sql);
             }
-            if (version >= 4) {
-              for (final sql in kSchemaV4MigrationStatements) {
-                await txn.execute(sql);
-              }
-            }
-          });
+          }
         },
         onUpgrade: (db, oldVersion, newVersion) async {
-          await db.transaction((txn) async {
-            if (oldVersion < 2 && newVersion >= 2) {
-              for (final sql in kSchemaV2MigrationStatements) {
-                await txn.execute(sql);
-              }
+          if (oldVersion < 2 && newVersion >= 2) {
+            for (final sql in kSchemaV2MigrationStatements) {
+              await db.execute(sql);
             }
-            if (oldVersion < 3 && newVersion >= 3) {
-              for (final sql in kSchemaV3MigrationStatements) {
-                await txn.execute(sql);
-              }
-              await _rebuildFtsIndexInTxn(txn);
+          }
+          if (oldVersion < 3 && newVersion >= 3) {
+            for (final sql in kSchemaV3MigrationStatements) {
+              await _executeOptionalFts(db, sql);
             }
-            if (oldVersion < 4 && newVersion >= 4) {
-              for (final sql in kSchemaV4MigrationStatements) {
-                await txn.execute(sql);
-              }
+            await _rebuildFtsIndex(db);
+          }
+          if (oldVersion < 4 && newVersion >= 4) {
+            for (final sql in kSchemaV4MigrationStatements) {
+              await db.execute(sql);
             }
-          });
+          }
         },
       ),
     );
@@ -154,20 +166,24 @@ class AppDatabase {
         }
         await batch.commit(noResult: true);
         if (targetVersion >= 3) {
-          await _rebuildFtsIndexInTxn(txn);
+          await _rebuildFtsIndex(txn);
         }
       });
     } else if (targetVersion >= 3) {
-      final ftsCount =
-          ((await db.rawQuery(
-                'SELECT COUNT(*) AS cnt FROM articles_fts',
-              )).first['cnt']
-              as int?) ??
-          0;
-      if (ftsCount == 0) {
-        await db.transaction((txn) async {
-          await _rebuildFtsIndexInTxn(txn);
-        });
+      try {
+        final ftsCount =
+            ((await db.rawQuery(
+                  'SELECT COUNT(*) AS cnt FROM articles_fts',
+                )).first['cnt']
+                as int?) ??
+            0;
+        if (ftsCount == 0) {
+          await db.transaction((txn) async {
+            await _rebuildFtsIndex(txn);
+          });
+        }
+      } catch (_) {
+        // FTS5 virtual table unavailable on this SQLite build; LIKE fallback active
       }
     }
 
@@ -594,39 +610,75 @@ class AppDatabase {
     required String summary,
     required List<String> paragraphs,
   }) async {
-    await executor.delete(
-      'articles_fts',
-      where: 'article_id = ?',
-      whereArgs: [articleId],
-    );
-    await executor.insert('articles_fts', {
-      'article_id': articleId,
-      'title': title,
-      'subtitle': subtitle,
-      'summary': summary,
-      'body': paragraphs.join(' '),
-    });
+    try {
+      await executor.delete(
+        'articles_fts',
+        where: 'article_id = ?',
+        whereArgs: [articleId],
+      );
+      await executor.insert('articles_fts', {
+        'article_id': articleId,
+        'title': title,
+        'subtitle': subtitle,
+        'summary': summary,
+        'body': paragraphs.join(' '),
+      });
+    } catch (_) {
+      // Gracefully degrade when platform SQLite lacks FTS5 (LIKE search remains active).
+    }
   }
 
-  Future<void> _rebuildFtsIndexInTxn(Transaction txn) async {
-    await txn.execute('DELETE FROM articles_fts');
-    final rows = await txn.query(
-      'articles',
-      columns: ['id', 'title', 'subtitle', 'summary', 'paragraphs_json'],
-    );
-    final batch = txn.batch();
-    for (final row in rows) {
-      final raw = row['paragraphs_json'] as String;
-      final body = (jsonDecode(raw) as List<dynamic>).join(' ');
-      batch.insert('articles_fts', {
-        'article_id': row['id'] as String,
-        'title': row['title'] as String,
-        'subtitle': row['subtitle'] as String,
-        'summary': row['summary'] as String,
-        'body': body,
-      });
+  Future<void> _tryPragma(
+    Database db,
+    String sql, {
+    bool useRawQuery = false,
+  }) async {
+    try {
+      if (useRawQuery) {
+        await db.rawQuery(sql);
+      } else {
+        await db.execute(sql);
+      }
+    } catch (_) {
+      // Ignore platform-unsupported PRAGMA statements (e.g., HarmonyOS RdbStore).
     }
-    await batch.commit(noResult: true);
+  }
+
+  Future<void> _executeOptionalFts(Database db, String sql) async {
+    if (!sql.contains('articles_fts')) {
+      await db.execute(sql);
+      return;
+    }
+    try {
+      await db.execute(sql);
+    } catch (_) {
+      // Fall back to LIKE search when FTS5 extension is unavailable.
+    }
+  }
+
+  Future<void> _rebuildFtsIndex(DatabaseExecutor executor) async {
+    try {
+      await executor.execute('DELETE FROM articles_fts');
+      final rows = await executor.query(
+        'articles',
+        columns: ['id', 'title', 'subtitle', 'summary', 'paragraphs_json'],
+      );
+      final batch = executor.batch();
+      for (final row in rows) {
+        final raw = row['paragraphs_json'] as String;
+        final body = (jsonDecode(raw) as List<dynamic>).join(' ');
+        batch.insert('articles_fts', {
+          'article_id': row['id'] as String,
+          'title': row['title'] as String,
+          'subtitle': row['subtitle'] as String,
+          'summary': row['summary'] as String,
+          'body': body,
+        });
+      }
+      await batch.commit(noResult: true);
+    } catch (_) {
+      // Skip FTS population if virtual table is unsupported on this runtime.
+    }
   }
 
   Future<void> close() async {
