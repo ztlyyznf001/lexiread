@@ -11,7 +11,8 @@
 | --- | --- | --- |
 | **跨端框架** | **Flutter 3.44.4** (Dart 3.12 / Impeller) | 1. **动效与帧率确定性高**：Impeller 预编译着色器消除首次动画 Shader Jank，配合 `CADisableMinimumFrameDurationOnPhone` 支持 120Hz ProMotion，特别契合本次评估 30% 权重的动效手感要求。<br>2. **手势与渲染可控性强**：可直接基于 `PageRoute` + `Hero` + `SpringSimulation` + `CustomPainter` 精细编排共享元素与物理跟手交互，无需桥接原生线程。 |
 | **状态管理** | **Riverpod 2.x** (`flutter_riverpod`) | 依赖图清晰、编译期安全、支持 `ProviderScope.overrides` 直接注入内存 SQLite 与 Mock Transport 进行单元和 Widget 测试。 |
-| **本地存储** | **SQLite (`sqflite` WAL 模式)** + `shared_preferences` | 1. 文章正文、阅读进度、生词本、埋点事件队列、同步 Outbox 均为强结构化关系数据，SQLite 支持事务、外键、索引、JSON1 聚合与崩溃安全。<br>2. `SharedPreferences` 仅存轻量化 KV（Token、阅读字号/行距/主题、设备 ID、离线模拟开关），实现冷启动首帧零闪烁判断路由。 |
+| **本地存储** | **SQLite (`sqflite` WAL + FTS5)** + **原生 Keychain / Private Vault** + `shared_preferences` | 1. 文章正文、FTS5 全文倒排索引、搜索历史、阅读进度、生词本、埋点事件队列、同步 Outbox 均为强结构化关系数据，SQLite 支持事务、外键、索引、BM25 全文检索、JSON1 聚合与崩溃安全。<br>2. Auth Token 通过零依赖原生 `MethodChannel`（iOS Keychain / Android `MODE_PRIVATE` Vault）持久化，并在无原生插件的测试环境自动降级至 `SharedPreferences`。 |
+| **原生桥接能力** | 零三方插件原生 `MethodChannel`（`com.lexiread/tts` + `com.lexiread/secure_storage`） | 1. **离线英文 TTS 发音**：iOS 直连 `AVSpeechSynthesizer`、Android 直连 `TextToSpeech`（`Locale.US`），查词弹层与生词本卡片完全离线一键朗读单词与例句。<br>2. **安全凭据存储**：iOS `Security` Keychain 与 Android 私有 Vault，自动从旧版 Prefs 无感迁移。 |
 | **动效方案** | 自定义 `InteractiveHeroPageRoute` + `SpringSimulation` + `CustomPainter` + `ShaderMask` | 零外部重型动画库开销；手势拖动与取消回弹完全遵守物理速度连续性；粒子庆祝与骨架扫光运行在独立 `RepaintBoundary` 与 GPU Shader 层。 |
 | **数据层与同步** | **离线优先客户端 + 可选零依赖 Node.js 后端** (`node:sqlite`) | 克隆即可离线完整跑通（内置 24 篇分级英文、305 词条离线词典、24 张本地封面、Mock 同步/上报通道）；启动 `server/src/index.mjs` 即可端到端验证真实 Push/Pull 冲突合并与服务端 `event_id` 幂等入库。 |
 
@@ -48,8 +49,8 @@ flutter run -d <device_id>
   - 也支持在登录页切换「快速注册」创建全新的空白离线账号。
 - **鉴权校验机制**（[token_service.dart](app/lib/features/auth/token_service.dart)）：
   - 密码采用 `SHA-256(salt + password)` 摘要存储于本地 SQLite `users` 表。
-  - 登录/注册成功后签发结构化 Mock JWT：`base64Url(header).base64Url(payload).base64Url(HMAC-SHA256)`，包含 `sub` / `email` / `name` / `iat` / `exp`（有效期 30 天），持久化于 `SharedPreferences` 与 `users` 表。
-  - 冷启动恢复登录态时在本地校验 HMAC-SHA256 签名完整性与过期时间，无网络也能稳定保持登录态，防篡改。
+  - 登录/注册成功后签发符合 RFC 7515 规范的 HMAC-SHA256 JWT：`base64Url(header).base64Url(payload).base64Url(HMAC-SHA256)`，包含 `sub` / `email` / `name` / `iat` / `exp`（有效期 30 天），通过 [token_storage.dart](app/lib/features/auth/token_storage.dart) 优先写入 iOS Keychain / Android 私有 Vault，并与服务端 `verifyJwt` 互通。
+  - 冷启动恢复登录态时在本地进行恒定时间 HMAC-SHA256 验签与过期校验，无网络也能稳定保持登录态，防篡改。
 
 ### 4. （可选）启动本地 Node.js 同步与埋点服务端
 ```bash
@@ -106,7 +107,7 @@ flowchart TD
   2. 阅读进度采用「滚动停止 350ms 防抖 + 2.5s 周期检查点 + `AppLifecycleState.inactive/paused/detached` 立即 flush」三重落库，同时记录 `scroll_offset` 与 `last_paragraph_index`（即使调整字号/行距仍能精确定位），进程被杀不丢进度。
   3. `reading_progress` 以 `(user_id, article_id)` 为主键、`vocabulary` 以 `(user_id, word_normalized, article_id)` 为唯一约束、`analytics_events` 以 `event_id` 为主键，所有写入天然幂等。
 - **离线改动上行同步与冲突合并**（[conflict_resolver.dart](app/lib/core/sync/conflict_resolver.dart) & [server/src/index.mjs](server/src/index.mjs)）：
-  - 所有本地写操作先落业务表并合并写入 `sync_outbox`（相同实体 Key 折叠去重），联网/下拉刷新时执行 `POST /api/sync/push` + `GET /api/sync/pull`。
+  - 所有本地写操作先落业务表并合并写入 `sync_outbox`（相同实体 Key 折叠去重），联网/下拉刷新时携带 `Authorization: Bearer <jwt>` 执行 `POST /api/sync/push` + `GET /api/sync/pull?user_id=...&since=<last_server_ts>`（增量游标持久化于 `lexi_last_sync_ts_<uid>`，避免重复全量拉取）；服务端对同步接口强制执行 JWT 验签（`401`）与防跨用户越权隔离（`403`）。
   - **`reading_progress` 冲突策略（语义合并 + 版本号 + LWW）**：
     - `total_read_seconds = max(local, remote)`（累计阅读时长单调递增，永不回退）
     - `is_completed = local || remote`（完读状态不可逆，不被旧端未读覆盖）
@@ -118,7 +119,7 @@ flowchart TD
 
 ## 四、本地数据库表结构、索引与迁移策略
 
-### 1. 建表 SQL（Schema v1 + v2）
+### 1. 建表 SQL（Schema v1 + v2 + v3）
 完整定义位于 [schema.dart](app/lib/core/db/schema.dart)：
 
 ```sql
@@ -239,6 +240,24 @@ CREATE TABLE IF NOT EXISTS daily_reading_stats (
   updated_at INTEGER NOT NULL,
   PRIMARY KEY (user_id, read_date)
 );
+
+-- 8. [v3 Migration] SQLite FTS5 全文倒排索引虚拟表（BM25 相关度排序，100% 离线毫秒检索）
+CREATE VIRTUAL TABLE IF NOT EXISTS articles_fts USING fts5(
+  article_id UNINDEXED,
+  title,
+  subtitle,
+  summary,
+  body,
+  tokenize = 'unicode61'
+);
+
+-- 9. [v3 Migration] 用户级离线搜索历史表
+CREATE TABLE IF NOT EXISTS search_history (
+  user_id TEXT NOT NULL,
+  query TEXT NOT NULL,
+  searched_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, query)
+);
 ```
 
 ### 2. 索引设计与版本迁移策略
@@ -247,7 +266,8 @@ CREATE TABLE IF NOT EXISTS daily_reading_stats (
   - `idx_progress_user_updated (user_id, updated_at DESC)` & `idx_progress_completed (user_id, is_completed, completed_at DESC)`：加速最近阅读与完读统计。
   - `idx_vocab_user_active (user_id, is_deleted, created_at DESC)`：加速生词本有效词条查询。
   - `idx_events_queue (status, next_retry_at, ts)` & `idx_events_name_ts (event_name, ts DESC)`：加速队列扫描与漏斗/趋势分析查询。
-- **迁移策略**：采用有序增量迁移脚本（`v1 → v2`），每次 `onUpgrade` 包裹在单一 SQLite 事务内保证原子性；在 [database_migration_test.dart](app/test/database_migration_test.dart) 中实测了从 `v1` 建库写数据后无损升级至 `v2`。
+  - `idx_search_history_recent (user_id, searched_at DESC)` + `articles_fts` FTS5 倒排索引：加速历史检索记录与标题/正文全文检索。
+- **迁移策略**：采用有序增量迁移脚本（`v1 → v2 → v3`），每次 `onUpgrade` 包裹在单一 SQLite 事务内保证原子性并自动重建 FTS5 索引；在 [database_migration_test.dart](app/test/database_migration_test.dart) 中实测了从 `v1` 建库写数据后无损升级至 `v2` 与 `v3`。
 
 ---
 
@@ -255,7 +275,7 @@ CREATE TABLE IF NOT EXISTS daily_reading_stats (
 
 | 动效项 | 所在页面 | 实现方案 | 关键参数 | 性能取舍与不丢帧验证 |
 | --- | --- | --- | --- | --- |
-| **1. 共享元素转场 + 手势右滑取消回弹** | 文章列表 ↔ 文章详情 | 自定义 `InteractiveHeroPageRoute` + 封面/标题双 `Hero`（自定义 `articleTitleHeroShuttle` 消除下划线闪跳）+ 跟手横滑 `AnimationController.unbounded` + 实时缩放/动态圆角/背景遮罩联动 | 转场 `400ms / 340ms easeOutCubic`；拖拽缩放 `1.0→0.935`、圆角 `0→28dp`；提交阈值 `dx ≥ 30%` 或 `vx ≥ 700px/s`；取消回弹 `SpringSimulation(mass: 1, stiffness: 420, damping: 32)` | `RepaintBoundary` 隔离详情子树；仅使用合成层 `Transform` / `Opacity`，避免拖拽重排；不与正文纵滑和长按取词冲突 |
+| **1. 共享元素转场 + 手势右滑取消回弹与底层视差** | 文章列表 ↔ 文章详情 | 自定义 `InteractiveHeroPageRoute` + `RouteParallaxUnderlay` + 封面/标题双 `Hero`（自定义 `articleTitleHeroShuttle` 消除下划线闪跳）+ 跟手横滑 `AnimationController.unbounded` + 底层页面 1:1 缩放/位移视差与松手惯性滑出衔接 | 转场 `400ms / 340ms easeOutCubic`；拖拽缩放 `1.0→0.935`、底层页面视差 `0.96→1.0 / -14px→0`、圆角 `0→28dp`；提交阈值 `dx ≥ 30%` 或 `vx ≥ 700px/s`；取消回弹 `SpringSimulation(mass: 1, stiffness: 420, damping: 32)` | `RepaintBoundary` 隔离详情子树；仅使用合成层 `Transform` / `Opacity`，底层静默期零额外变换开销；不与正文纵滑和长按取词冲突 |
 | **2. 内容入场动效** | 文章列表、文章详情首屏 | 列表：首屏前 7 张卡片 `_StaggerEntranceCard` 错峰渐入位移；正文：`_contentIntroCtrl` 淡入+微位移浮现 | 列表：错峰 `45ms/项`、`380ms`、`Offset(0, 0.08)→0`、`Curves.easeOutQuart`；正文：延迟 `90ms`、`340ms`、`Offset(0, 0.045)→0` | 仅对当前筛选首次入场的可见项播放并缓存已播 ID，滚动复用不重复触发，杜绝快速滑屏抖动 |
 | **3. 状态与进度动效** | 列表卡片、文章详情底部、完读弹窗 | 列表：自绘 `CustomPainter` 环形进度 (`AnimatedProgressRing`)；详情底部：浮动胶囊进度条 (`TweenAnimationBuilder`)；完读：单控制器 Canvas 54 粒子彩带 + `PathMetric` 矢量对勾 + 打卡光环 (`ArticleCelebrationOverlay`) | 进度条 `220ms easeOutCubic`；进度环 `360ms easeOutCubic`；粒子重力 `460px/s²` + 空气阻力指数衰减、`2400ms` | 自绘 Canvas 替代重型动画 JSON，内存与解析开销极低；粒子层包裹独立 `RepaintBoundary` |
 | **4. 微交互反馈** | 词典弹层、分类栏、底部导航、列表加载 | ① 收藏按钮：`BounceBookmarkButton` 四段 `TweenSequence` 弹跳 + Canvas 放射星环脉冲；② 分类/底部 Tab：`AnimatedPositioned` 弹性滑块；③ 骨架屏：自绘 `ShaderMask` 线性扫光 (`LexiShimmer`) | 弹跳 `1.0→0.72→1.32→0.94→1.0` (`380ms`)；滑块 `300ms Curves.easeOutBack`；Shimmer `1350ms` 循环 | 纯 GPU Shader 与合成层变换；所有交互配合轻/中/重 `HapticFeedback` 触觉反馈 |
@@ -312,10 +332,10 @@ CREATE TABLE IF NOT EXISTS daily_reading_stats (
 3. **列表有效曝光口径 (`ImpressionEvaluator`)**：基于 `RenderBox` 视口交叉比例计算，卡片可见面积 **≥ 50%** 且连续停留 **≥ 500ms** 触发一次 `article_list_expose`，同一 `list_session_id` 下同一 `article_id` 自动去重。
 
 ### 4. 上报链路与可验证方式
-- **上报策略**：异步写本地 SQLite `analytics_events`（不阻塞 UI）→ 满 **10 条** 或 **15 秒** 定时批量上报 → 失败按 **2s → 4s → 8s → 16s → 32s（±20% jitter，最多 5 次）** 指数退避重试 → 离线自动缓存不消耗重试次数，恢复网络与冷启动自动补报 → 接收端基于 `event_id` 幂等去重。
+- **上报与容量保护策略**：异步写本地 SQLite `analytics_events`（不阻塞 UI，非活跃 Tab 自动暂停曝光计时器）→ 满 **10 条** 或 **15 秒** 定时批量上报 → 失败按 **2s → 4s → 8s → 16s → 32s（±20% jitter，最多 5 次）** 指数退避重试 → 离线自动缓存不消耗重试次数，冷启动自动执行 **30 天已送达清理 + 5000 条待上报 FIFO 上限裁剪**与补报，`dispose()` 兜底刷盘不丢未落库缓冲 → 接收端基于 `event_id` 幂等去重。
 - **可验证入口**：
   1. **App 内「阅读洞察」看板**：直接展示近 7 日阅读时长分布柱状图、曝光→打开→完读漏斗与离线命中率。
-  2. **App 内「埋点与离线调试面板」**：查看待上报/已送达/失败队列计数、最近批次上报回执、每条事件完整 JSON，并支持「模拟飞行模式」「模拟服务端 503 故障」「一键批量上报」。
+  2. **App 内「埋点与离线调试面板」**：查看待上报/已送达/失败队列计数、Token 存储介质与增量同步游标、最近批次上报回执、每条事件完整 JSON，支持 **「实时执行 3 条分析 SQL 报表（本地 SQLite）」** 表格直出，并提供「模拟飞行模式」「模拟服务端 503 故障」「一键批量上报」。
   3. **SQL 分析查询**（[analytics/queries.sql](analytics/queries.sql) & [analytics/run_analytics.mjs](analytics/run_analytics.mjs)）：
 
 #### 示例分析输出（`node analytics/run_analytics.mjs --demo`）
@@ -358,8 +378,8 @@ CREATE TABLE IF NOT EXISTS daily_reading_stats (
 | `/api/health` | `GET` | — | `{ status, service, events_stored, ts }` |
 | `/api/auth/register` | `POST` | `{ email, password, display_name }` | `{ user, token, expires_at }` |
 | `/api/auth/login` | `POST` | `{ email, password }` | `{ user, token, expires_at }` |
-| `/api/sync/push` | `POST` | `{ user_id, reading_progress[], vocabulary[] }` | `{ ok, processed_progress, processed_vocabulary, conflicts_resolved, server_ts }` |
-| `/api/sync/pull` | `GET` | `?user_id=...&since=...` | `{ user_id, reading_progress[], vocabulary[], server_ts }` |
+| `/api/sync/push` | `POST` | Header `Authorization: Bearer <jwt>` + `{ user_id, reading_progress[], vocabulary[] }`（401 未登录 / 403 防越权） | `{ ok, processed_progress, processed_vocabulary, conflicts_resolved, server_ts }` |
+| `/api/sync/pull` | `GET` | Header `Authorization: Bearer <jwt>` + `?user_id=...&since=...`（401 未登录 / 403 防越权） | `{ user_id, reading_progress[], vocabulary[], server_ts }` |
 | `/api/analytics/batch` | `POST` | `{ events[] }` | `{ ok, accepted, duplicates, accepted_ids[], duplicate_ids[] }` |
 | `/api/analytics/summary` | `GET` | — | `{ events_by_name[] }` |
 
@@ -377,11 +397,10 @@ CREATE TABLE IF NOT EXISTS daily_reading_stats (
 2. **产物格式**：Google Play 产出 AAB（`flutter build appbundle --release --obfuscate --split-debug-info=build/symbols`）并启用 Play App Signing；国内渠道（华为/小米/应用宝等）产出分 ABI APK（`flutter build apk --split-per-abi`），按需接入渠道标识与隐私合规弹窗初始化延迟。
 
 ### 3. CI/CD 工程化
-仓库已集成 [.github/workflows/ci.yml](.github/workflows/ci.yml)，在每次 `push` / `pull_request` 自动执行：
-- Dart 格式检查 (`dart format --set-exit-if-changed`)
-- 静态分析零警告 (`flutter analyze --fatal-infos`)
-- Flutter 单元与 Widget 测试 (`flutter test`)
-- Node 后端同步冲突与幂等测试 (`node --test`) + SQL 报表脚本验活。
+仓库已集成 [.github/workflows/ci.yml](.github/workflows/ci.yml)（3 个并行 Job，Actions v5），在每次 `push` / `pull_request` 自动执行：
+- **Flutter Lint, Format & Tests**：Dart 格式检查 (`dart format --set-exit-if-changed`) + 静态分析 (`flutter analyze --fatal-warnings`) + 全量单元/Widget/性能基准测试 (`flutter test`)
+- **Android Debug APK Build**：Java 17 + Flutter 3.44.4 真实编译 Android Kotlin 原生通道与 Gradle Debug APK (`flutter build apk --debug`)，保证双端可构建
+- **Optional Node Sync Server & SQL Analytics**：Node 后端 JWT 鉴权/防越权/同步冲突/幂等集成测试 (`node --test`) + SQL 报表脚本验活。
 
 ---
 
@@ -405,6 +424,6 @@ CREATE TABLE IF NOT EXISTS daily_reading_stats (
 
 ## 十、已知缺陷与后续优化思路
 
-1. **长按取词与跨词短语选择**：当前按英文单词 Token 长按取词，适合绝大多数生词场景；后续可扩展拖拽选区支持短语/习语（如 `just-in-time`）多词联合查词与例句 TTS 发音。
-2. **离线词典覆盖度与远程词典补充**：当前内置 305 条覆盖 24 篇文章核心词汇的精选词表 + 词形还原 + 语境兜底；生产环境可引入压缩后的 ECDICT SQLite FTS 分片词库并在联网时异步补全冷门词释义缓存。
-3. **跨端增量同步与大列表扩展**：当前同步采用增量 Push + 全量/时间戳 Pull；当用户收藏量达到数千条时，可演进为基于服务端单调 `cursor` 的分页增量拉取，并在 Flutter 侧对超长文章引入分段懒渲染 (`SliverList`) 进一步降低内存峰值。
+1. **跨词短语/习语选区查词**：当前支持英文单词长按离线查词、例句提取及双端原生离线 TTS 朗读（单词 + 例句）；后续可扩展拖拽多词选区以支持习语短语（如 `just-in-time`、`rule of thumb`）联合查词与整段跟读高亮。
+2. **离线词典扩展与间隔重复复习（SM-2 / FSRS）**：当前内置 305 条覆盖 24 篇文章核心词汇的精选词表 + 词形还原 + 语境兜底，并已支持 SQLite FTS5 离线全文搜索；生产环境可引入压缩后的 ECDICT 分片词库并在生词本中接入 FSRS 遗忘曲线闪卡复习提醒。
+3. **大规模分页游标与多设备推送**：当前已实现基于 `since` 时间戳游标的增量拉取、JWT 防越权校验以及段落级 `SliverList.builder` 懒加载；面对海量生词/文章历史时，服务端可进一步演进为基于单调 `seq_id` 的分页游标拉取与 WebSocket/SSE 实时失效推送。
