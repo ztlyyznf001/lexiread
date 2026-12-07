@@ -119,28 +119,32 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                         ),
                       ),
                       const SizedBox(width: 14),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'LexiRead',
-                            style: TextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.6,
-                              color: palette.inkPrimary,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'LexiRead',
+                              style: TextStyle(
+                                fontSize: 24,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.6,
+                                color: palette.inkPrimary,
+                              ),
                             ),
-                          ),
-                          Text(
-                            'OFFLINE-FIRST ENGLISH READER',
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 1.5,
-                              color: palette.inkMuted,
+                            Text(
+                              'OFFLINE-FIRST ENGLISH READER',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 1.5,
+                                color: palette.inkMuted,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -193,7 +197,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                   borderRadius: BorderRadius.circular(10),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.06),
+                                      color: Colors.black.withValues(
+                                        alpha: 0.06,
+                                      ),
                                       blurRadius: 8,
                                       offset: const Offset(0, 2),
                                     ),
@@ -207,7 +213,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                   child: GestureDetector(
                                     behavior: HitTestBehavior.opaque,
                                     onTap: () {
-                                      ref.read(authProvider.notifier).clearError();
+                                      ref
+                                          .read(authProvider.notifier)
+                                          .clearError();
                                       setState(() => _isRegister = false);
                                     },
                                     child: Center(
@@ -229,7 +237,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                   child: GestureDetector(
                                     behavior: HitTestBehavior.opaque,
                                     onTap: () {
-                                      ref.read(authProvider.notifier).clearError();
+                                      ref
+                                          .read(authProvider.notifier)
+                                          .clearError();
                                       setState(() => _isRegister = true);
                                     },
                                     child: Center(
@@ -279,7 +289,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                     decoration: const InputDecoration(
                                       labelText: '昵称（选填）',
                                       hintText: '例如：Alex Lin',
-                                      prefixIcon: Icon(Icons.person_outline_rounded),
+                                      prefixIcon: Icon(
+                                        Icons.person_outline_rounded,
+                                      ),
                                     ),
                                   ),
                                 )
@@ -332,8 +344,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                             ),
                             child: Row(
                               children: [
-                                Icon(Icons.error_outline_rounded,
-                                    size: 18, color: palette.danger),
+                                Icon(
+                                  Icons.error_outline_rounded,
+                                  size: 18,
+                                  color: palette.danger,
+                                ),
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
@@ -398,8 +413,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                       children: [
                         Row(
                           children: [
-                            Icon(Icons.bolt_rounded,
-                                size: 18, color: palette.accent),
+                            Icon(
+                              Icons.bolt_rounded,
+                              size: 18,
+                              color: palette.accent,
+                            ),
                             const SizedBox(width: 6),
                             Text(
                               '评审快速体验（预置阅读记录与埋点基线）',
@@ -425,7 +443,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                           width: double.infinity,
                           child: OutlinedButton.icon(
                             key: const Key('auth_demo_button'),
-                            onPressed: auth.isSubmitting ? null : _loginWithDemo,
+                            onPressed: auth.isSubmitting
+                                ? null
+                                : _loginWithDemo,
                             icon: const Icon(Icons.login_rounded, size: 18),
                             label: const Text(
                               '一键登录演示账号',
@@ -456,13 +476,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                         color: palette.inkMuted,
                       ),
                       const SizedBox(width: 6),
-                      Text(
-                        net.isOffline
-                            ? '当前为离线状态 · 使用本地 HMAC-SHA256 Token 鉴权'
-                            : '本地 HMAC-SHA256 Token 持久化 · 支持无网离线鉴权',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: palette.inkMuted,
+                      Flexible(
+                        child: Text(
+                          net.isOffline
+                              ? '当前为离线状态 · 使用本地 HMAC-SHA256 Token 鉴权'
+                              : '本地 HMAC-SHA256 Token 持久化 · 支持无网离线鉴权',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: palette.inkMuted,
+                          ),
                         ),
                       ),
                     ],

@@ -11,8 +11,8 @@ class VocabularyRepository {
   VocabularyRepository({
     required AppDatabase db,
     required SyncEngine syncEngine,
-  })  : _db = db,
-        _syncEngine = syncEngine;
+  }) : _db = db,
+       _syncEngine = syncEngine;
 
   final AppDatabase _db;
   final SyncEngine _syncEngine;
@@ -44,7 +44,9 @@ class VocabularyRepository {
       where: 'user_id = ? AND article_id = ? AND is_deleted = 0',
       whereArgs: [userId, articleId],
     );
-    return rows.map((r) => (r['word_normalized'] as String).toLowerCase()).toSet();
+    return rows
+        .map((r) => (r['word_normalized'] as String).toLowerCase())
+        .toSet();
   }
 
   Future<int> countCollectedForArticle({
@@ -80,8 +82,9 @@ class VocabularyRepository {
       limit: 1,
     );
 
-    final existing =
-        existingRows.isEmpty ? null : VocabularyEntry.fromDb(existingRows.first);
+    final existing = existingRows.isEmpty
+        ? null
+        : VocabularyEntry.fromDb(existingRows.first);
     final nextVersion = (existing?.version ?? 0) + 1;
     final id = existing?.id ?? 'voc_${_uuid.v4().substring(0, 12)}';
 
@@ -215,8 +218,11 @@ class VocabularyRepository {
       whereArgs: [vocabId],
     );
 
-    final updatedRows =
-        await db.query('vocabulary', where: 'id = ?', whereArgs: [vocabId]);
+    final updatedRows = await db.query(
+      'vocabulary',
+      where: 'id = ?',
+      whereArgs: [vocabId],
+    );
     if (updatedRows.isNotEmpty) {
       await _syncEngine.enqueueMutation(
         userId: userId,
@@ -238,7 +244,8 @@ class VocabularyRepository {
     final rows = await db.query(
       'vocabulary',
       columns: ['id'],
-      where: 'user_id = ? AND word_normalized = ? AND article_id = ? AND is_deleted = 0',
+      where:
+          'user_id = ? AND word_normalized = ? AND article_id = ? AND is_deleted = 0',
       whereArgs: [userId, wordNormalized.toLowerCase(), articleId],
       limit: 1,
     );

@@ -29,7 +29,8 @@ class DictionaryService {
 
   Future<void> ensureLoaded({String? jsonOverride}) async {
     if (_loaded) return;
-    final raw = jsonOverride ??
+    final raw =
+        jsonOverride ??
         await rootBundle.loadString('assets/seed/dictionary.json');
     final decoded = jsonDecode(raw) as Map<String, dynamic>;
     _entries = decoded.map(

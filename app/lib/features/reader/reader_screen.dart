@@ -90,12 +90,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       parent: _contentIntroCtrl,
       curve: Curves.easeOutCubic,
     );
-    _contentSlide = Tween<Offset>(
-      begin: const Offset(0, 0.045),
-      end: Offset.zero,
-    ).animate(
-      CurvedAnimation(parent: _contentIntroCtrl, curve: Curves.easeOutQuart),
-    );
+    _contentSlide =
+        Tween<Offset>(begin: const Offset(0, 0.045), end: Offset.zero).animate(
+          CurvedAnimation(
+            parent: _contentIntroCtrl,
+            curve: Curves.easeOutQuart,
+          ),
+        );
 
     _jumpHighlightCtrl = AnimationController(
       vsync: this,
@@ -206,7 +207,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       'difficulty': fetched.article.difficulty,
       'source': widget.source,
       'is_offline_hit': fetched.article.isCached,
-      if (savedProg != null) 'resume_percent': (savedProg.progressPercent * 100).round(),
+      if (savedProg != null)
+        'resume_percent': (savedProg.progressPercent * 100).round(),
       if (widget.highlightParagraphIndex != null)
         'target_paragraph': widget.highlightParagraphIndex,
     });
@@ -267,7 +269,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       final maxExtent = _scrollCtrl.position.maxScrollExtent;
       double targetOffset = saved.scrollOffset.clamp(0.0, maxExtent);
       if (targetOffset < 20 && saved.progressPercent > 0.05 && maxExtent > 0) {
-        targetOffset = (maxExtent * saved.progressPercent).clamp(0.0, maxExtent);
+        targetOffset = (maxExtent * saved.progressPercent).clamp(
+          0.0,
+          maxExtent,
+        );
       }
       if (targetOffset > 0) {
         await _scrollCtrl.animateTo(
@@ -299,7 +304,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     }
     final pos = _scrollCtrl.position;
     final maxExtent = pos.maxScrollExtent;
-    final ratio = maxExtent <= 0 ? 1.0 : (pos.pixels / maxExtent).clamp(0.0, 1.0);
+    final ratio = maxExtent <= 0
+        ? 1.0
+        : (pos.pixels / maxExtent).clamp(0.0, 1.0);
     final approxParagraph = _estimateCurrentParagraph(ratio);
 
     _dwellMeter.onScroll(DateTime.now(), ratio);
@@ -352,8 +359,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     );
     final addSec = (validMs / 1000).round();
 
-    final scrollOffset = _scrollCtrl.hasClients ? _scrollCtrl.offset : (_progress?.scrollOffset ?? 0.0);
-    final saved = await ref.read(articleRepositoryProvider).saveReadingProgress(
+    final scrollOffset = _scrollCtrl.hasClients
+        ? _scrollCtrl.offset
+        : (_progress?.scrollOffset ?? 0.0);
+    final saved = await ref
+        .read(articleRepositoryProvider)
+        .saveReadingProgress(
           userId: userId,
           articleId: article.id,
           progressPercent: _isCompleted ? 1.0 : _liveProgress,
@@ -366,18 +377,22 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
 
     if (validMs > 0) {
       final prefs = ref.read(readerPreferencesProvider);
-      ref.read(analyticsServiceProvider).track(AnalyticsEventName.readDuration, {
-        'article_id': article.id,
-        'duration_ms': validMs,
-        'max_scroll_depth':
-            double.parse(_dwellMeter.maxScrollDepth.toStringAsFixed(3)),
-        'current_depth':
-            double.parse(_dwellMeter.currentDepth.toStringAsFixed(3)),
-        'theme': prefs.themeMode.key,
-        'font_size': prefs.fontSize.round(),
-        'is_foreground': true,
-        'exit_reason': reason,
-      });
+      ref
+          .read(analyticsServiceProvider)
+          .track(AnalyticsEventName.readDuration, {
+            'article_id': article.id,
+            'duration_ms': validMs,
+            'max_scroll_depth': double.parse(
+              _dwellMeter.maxScrollDepth.toStringAsFixed(3),
+            ),
+            'current_depth': double.parse(
+              _dwellMeter.currentDepth.toStringAsFixed(3),
+            ),
+            'theme': prefs.themeMode.key,
+            'font_size': prefs.fontSize.round(),
+            'is_foreground': true,
+            'exit_reason': reason,
+          });
     }
   }
 
@@ -419,7 +434,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
 
     if (mounted && !_celebrationShown) {
       _celebrationShown = true;
-      final palette = LexiPalette.ofMode(ref.read(readerPreferencesProvider).themeMode);
+      final palette = LexiPalette.ofMode(
+        ref.read(readerPreferencesProvider).themeMode,
+      );
       await ArticleCelebrationOverlay.show(
         context,
         palette: palette,
@@ -466,7 +483,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     final dictService = ref.read(dictionaryServiceProvider);
     await dictService.ensureLoaded();
     final contextSentence = _extractSentence(paragraphText, rawWord);
-    final result = dictService.lookup(rawWord, contextSentence: contextSentence);
+    final result = dictService.lookup(
+      rawWord,
+      contextSentence: contextSentence,
+    );
 
     ref.read(analyticsServiceProvider).track(AnalyticsEventName.wordLookup, {
       'article_id': article.id,
@@ -478,7 +498,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     });
 
     if (!mounted) return;
-    final palette = LexiPalette.ofMode(ref.read(readerPreferencesProvider).themeMode);
+    final palette = LexiPalette.ofMode(
+      ref.read(readerPreferencesProvider).themeMode,
+    );
     final alreadyCollected = _collectedWords.contains(normalized);
 
     await WordLookupSheet.show(
@@ -556,15 +578,19 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       final isCollected = _collectedWords.contains(normalized);
       final isActive = _activeLongPressWord == normalized;
       final isJumpWord =
-          isJumpTarget && targetWordLower != null && normalized == targetWordLower;
+          isJumpTarget &&
+          targetWordLower != null &&
+          normalized == targetWordLower;
 
-      final recognizer = LongPressGestureRecognizer(
-        duration: const Duration(milliseconds: 340),
-      )..onLongPress = () => _onWordLongPress(
-            rawWord: wordToken,
-            paragraphIndex: paragraphIndex,
-            paragraphText: paragraph,
-          );
+      final recognizer =
+          LongPressGestureRecognizer(
+              duration: const Duration(milliseconds: 340),
+            )
+            ..onLongPress = () => _onWordLongPress(
+              rawWord: wordToken,
+              paragraphIndex: paragraphIndex,
+              paragraphText: paragraph,
+            );
       _wordRecognizers.add(recognizer);
 
       spans.add(
@@ -575,12 +601,15 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
             backgroundColor: isActive || isJumpWord
                 ? palette.highlightBg
                 : isCollected
-                    ? palette.accentSoft.withValues(alpha: 0.72)
-                    : null,
-            decoration:
-                isCollected || isJumpWord ? TextDecoration.underline : null,
+                ? palette.accentSoft.withValues(alpha: 0.72)
+                : null,
+            decoration: isCollected || isJumpWord
+                ? TextDecoration.underline
+                : null,
             decorationStyle: TextDecorationStyle.dotted,
-            decorationColor: isJumpWord ? palette.highlightBorder : palette.accent,
+            decorationColor: isJumpWord
+                ? palette.highlightBorder
+                : palette.accent,
             decorationThickness: 1.8,
             fontWeight: isJumpWord ? FontWeight.w700 : null,
           ),
@@ -652,13 +681,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                                     article: article,
                                     palette: palette,
                                     onShared: (channel, len) {
-                                      ref
-                                          .read(analyticsServiceProvider)
-                                          .track(AnalyticsEventName.articleShare, {
-                                        'article_id': article.id,
-                                        'share_channel': channel,
-                                        'quote_length': len,
-                                      });
+                                      ref.read(analyticsServiceProvider).track(
+                                        AnalyticsEventName.articleShare,
+                                        {
+                                          'article_id': article.id,
+                                          'share_channel': channel,
+                                          'quote_length': len,
+                                        },
+                                      );
                                     },
                                   );
                                 },
@@ -683,7 +713,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                                         colors: [
                                           Colors.black.withValues(alpha: 0.25),
                                           Colors.transparent,
-                                          palette.background.withValues(alpha: 0.92),
+                                          palette.background.withValues(
+                                            alpha: 0.92,
+                                          ),
                                         ],
                                         stops: const [0.0, 0.55, 1.0],
                                       ),
@@ -706,13 +738,21 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                                 Row(
                                   children: [
                                     _pill(
-                                      CategoryMeta.byKey(article.category).label,
-                                      CategoryMeta.byKey(article.category).color,
+                                      CategoryMeta.byKey(
+                                        article.category,
+                                      ).label,
+                                      CategoryMeta.byKey(
+                                        article.category,
+                                      ).color,
                                     ),
                                     const SizedBox(width: 8),
                                     _pill(
-                                      DifficultyMeta.byCode(article.difficulty).label,
-                                      DifficultyMeta.byCode(article.difficulty).color,
+                                      DifficultyMeta.byCode(
+                                        article.difficulty,
+                                      ).label,
+                                      DifficultyMeta.byCode(
+                                        article.difficulty,
+                                      ).color,
                                     ),
                                     const Spacer(),
                                     Text(
@@ -753,7 +793,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                                   child: SlideTransition(
                                     position: _contentSlide,
                                     child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
                                         Text(
                                           article.subtitle,
@@ -769,7 +810,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                                           children: [
                                             CircleAvatar(
                                               radius: 13,
-                                              backgroundColor: palette.accentSoft,
+                                              backgroundColor:
+                                                  palette.accentSoft,
                                               child: Text(
                                                 article.author.isNotEmpty
                                                     ? article.author[0]
@@ -810,7 +852,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                                           ),
                                           decoration: BoxDecoration(
                                             color: palette.surfaceElevated,
-                                            borderRadius: BorderRadius.circular(11),
+                                            borderRadius: BorderRadius.circular(
+                                              11,
+                                            ),
                                           ),
                                           child: Row(
                                             children: [
@@ -835,9 +879,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                                         const SizedBox(height: 22),
 
                                         // Paragraphs with long-press word tokenization & jump-back pulse
-                                        for (int i = 0;
-                                            i < article.paragraphs.length;
-                                            i++)
+                                        for (
+                                          int i = 0;
+                                          i < article.paragraphs.length;
+                                          i++
+                                        )
                                           _buildParagraph(
                                             index: i,
                                             text: article.paragraphs[i],
@@ -855,12 +901,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                                             onPressed: () {
                                               _celebrationShown = false;
                                               _completeArticle(
-                                                  trigger: 'manual_button');
+                                                trigger: 'manual_button',
+                                              );
                                             },
                                             icon: Icon(
                                               _isCompleted
                                                   ? Icons.verified_rounded
-                                                  : Icons.check_circle_outline_rounded,
+                                                  : Icons
+                                                        .check_circle_outline_rounded,
                                             ),
                                             label: Text(
                                               _isCompleted
@@ -875,8 +923,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                                               backgroundColor: _isCompleted
                                                   ? palette.success
                                                   : palette.accent,
-                                              padding: const EdgeInsets.symmetric(
-                                                  vertical: 14),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    vertical: 14,
+                                                  ),
                                               shape: RoundedRectangleBorder(
                                                 borderRadius:
                                                     BorderRadius.circular(14),
@@ -894,7 +944,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                                           children: [
                                             Expanded(
                                               child: _adjacentCard(
-                                                key: const Key('reader_prev_article_btn'),
+                                                key: const Key(
+                                                  'reader_prev_article_btn',
+                                                ),
                                                 direction: '上一篇',
                                                 article: _adjacent.previous,
                                                 palette: palette,
@@ -904,7 +956,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                                             const SizedBox(width: 12),
                                             Expanded(
                                               child: _adjacentCard(
-                                                key: const Key('reader_next_article_btn'),
+                                                key: const Key(
+                                                  'reader_next_article_btn',
+                                                ),
                                                 direction: '下一篇',
                                                 article: _adjacent.next,
                                                 palette: palette,
@@ -942,13 +996,15 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                                       vertical: 8,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: palette.inkPrimary
-                                          .withValues(alpha: 0.9),
+                                      color: palette.inkPrimary.withValues(
+                                        alpha: 0.9,
+                                      ),
                                       borderRadius: BorderRadius.circular(20),
                                       boxShadow: [
                                         BoxShadow(
-                                          color: Colors.black
-                                              .withValues(alpha: 0.16),
+                                          color: Colors.black.withValues(
+                                            alpha: 0.16,
+                                          ),
                                           blurRadius: 12,
                                         ),
                                       ],
@@ -1029,18 +1085,27 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       builder: (context, child) {
         // Two smooth amber glow pulses upon jumping back from Vocabulary
         final wave = _jumpHighlightCtrl.isAnimating
-            ? (0.5 - 0.5 * (1 - _jumpHighlightCtrl.value) * (1 - _jumpHighlightCtrl.value))
+            ? (0.5 -
+                  0.5 *
+                      (1 - _jumpHighlightCtrl.value) *
+                      (1 - _jumpHighlightCtrl.value))
             : 0.0;
         final pulse = _jumpHighlightCtrl.isAnimating
             ? ((1 - _jumpHighlightCtrl.value) *
-                (0.5 + 0.5 * ((_jumpHighlightCtrl.value * 4 * 3.14159).abs() % 2 < 1 ? 1.0 : 0.3)))
+                  (0.5 +
+                      0.5 *
+                          ((_jumpHighlightCtrl.value * 4 * 3.14159).abs() % 2 <
+                                  1
+                              ? 1.0
+                              : 0.3)))
             : 0.12;
         return Container(
           margin: const EdgeInsets.only(bottom: 20),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
-            color: palette.highlightBg
-                .withValues(alpha: (pulse + wave * 0.15).clamp(0.15, 0.72)),
+            color: palette.highlightBg.withValues(
+              alpha: (pulse + wave * 0.15).clamp(0.15, 0.72),
+            ),
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
               color: palette.highlightBorder.withValues(alpha: 0.65),
@@ -1087,8 +1152,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
           border: Border.all(color: palette.border),
         ),
         child: Column(
-          crossAxisAlignment:
-              alignRight ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+          crossAxisAlignment: alignRight
+              ? CrossAxisAlignment.end
+              : CrossAxisAlignment.start,
           children: [
             Text(
               alignRight ? '$direction →' : '← $direction',

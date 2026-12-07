@@ -194,10 +194,7 @@ class ReadingProgress {
 }
 
 class ArticleWithProgress {
-  const ArticleWithProgress({
-    required this.article,
-    this.progress,
-  });
+  const ArticleWithProgress({required this.article, this.progress});
 
   final Article article;
   final ReadingProgress? progress;
@@ -317,8 +314,10 @@ class DictionaryEntry {
   final String exampleSentence;
   final String source;
 
-  factory DictionaryEntry.fromJson(Map<String, dynamic> json,
-      {String source = 'local_dict'}) {
+  factory DictionaryEntry.fromJson(
+    Map<String, dynamic> json, {
+    String source = 'local_dict',
+  }) {
     return DictionaryEntry(
       word: json['word'] as String,
       phonetic: (json['phonetic'] as String?) ?? '',
@@ -377,7 +376,8 @@ class AnalyticsEventRecord {
       platform: map['platform'] as String,
       networkType: map['network_type'] as String,
       ts: map['ts'] as int,
-      payload: jsonDecode(map['payload_json'] as String) as Map<String, dynamic>,
+      payload:
+          jsonDecode(map['payload_json'] as String) as Map<String, dynamic>,
       status: map['status'] as String,
       retryCount: map['retry_count'] as int,
       nextRetryAt: map['next_retry_at'] as int,

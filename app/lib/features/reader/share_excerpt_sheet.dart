@@ -39,7 +39,8 @@ class ShareExcerptSheet extends StatelessWidget {
     final excerpt = article.paragraphs.isNotEmpty
         ? article.paragraphs.first
         : article.summary;
-    final shareText = '“$excerpt”\n\n—— ${article.title} (${article.author}) · via LexiRead';
+    final shareText =
+        '“$excerpt”\n\n—— ${article.title} (${article.author}) · via LexiRead';
 
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
@@ -85,8 +86,11 @@ class ShareExcerptSheet extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.format_quote_rounded,
-                      size: 26, color: palette.accent),
+                  Icon(
+                    Icons.format_quote_rounded,
+                    size: 26,
+                    color: palette.accent,
+                  ),
                   const SizedBox(height: 6),
                   Text(
                     excerpt,

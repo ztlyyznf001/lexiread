@@ -41,9 +41,9 @@ class SyncEngine extends ChangeNotifier {
     required AppDatabase db,
     required NetworkConfigState Function() readNetwork,
     http.Client? httpClient,
-  })  : _db = db,
-        _readNetwork = readNetwork,
-        _http = httpClient ?? http.Client();
+  }) : _db = db,
+       _readNetwork = readNetwork,
+       _http = httpClient ?? http.Client();
 
   final AppDatabase _db;
   final NetworkConfigState Function() _readNetwork;
@@ -71,28 +71,25 @@ class SyncEngine extends ChangeNotifier {
     // Coalesce pending mutations for the same entity key to avoid redundant uploads.
     await db.delete(
       'sync_outbox',
-      where: "user_id = ? AND entity_type = ? AND entity_key = ? AND status = 'pending'",
+      where:
+          "user_id = ? AND entity_type = ? AND entity_key = ? AND status = 'pending'",
       whereArgs: [userId, entityType, entityKey],
     );
-    await db.insert(
-      'sync_outbox',
-      {
-        'mutation_id': 'mut_${_uuid.v4()}',
-        'user_id': userId,
-        'entity_type': entityType,
-        'entity_key': entityKey,
-        'operation': operation,
-        'payload_json': jsonEncode(payload),
-        'base_version': baseVersion,
-        'status': 'pending',
-        'retry_count': 0,
-        'next_retry_at': 0,
-        'last_error': null,
-        'created_at': now,
-        'updated_at': now,
-      },
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await db.insert('sync_outbox', {
+      'mutation_id': 'mut_${_uuid.v4()}',
+      'user_id': userId,
+      'entity_type': entityType,
+      'entity_key': entityKey,
+      'operation': operation,
+      'payload_json': jsonEncode(payload),
+      'base_version': baseVersion,
+      'status': 'pending',
+      'retry_count': 0,
+      'next_retry_at': 0,
+      'last_error': null,
+      'created_at': now,
+      'updated_at': now,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
     await refreshPendingCount();
   }
 
@@ -154,7 +151,10 @@ class SyncEngine extends ChangeNotifier {
         await db.transaction((txn) async {
           await txn.update(
             'sync_outbox',
-            {'status': 'synced', 'updated_at': DateTime.now().millisecondsSinceEpoch},
+            {
+              'status': 'synced',
+              'updated_at': DateTime.now().millisecondsSinceEpoch,
+            },
             where: "user_id = ? AND status = 'pending'",
             whereArgs: [userId],
           );
@@ -277,7 +277,11 @@ class SyncEngine extends ChangeNotifier {
             final localRows = await txn.query(
               'vocabulary',
               where: 'user_id = ? AND word_normalized = ? AND article_id = ?',
-              whereArgs: [remote.userId, remote.wordNormalized, remote.articleId],
+              whereArgs: [
+                remote.userId,
+                remote.wordNormalized,
+                remote.articleId,
+              ],
               limit: 1,
             );
             if (localRows.isEmpty) {

@@ -133,53 +133,54 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
                       child: CircularProgressIndicator(color: palette.accent),
                     )
                   : vocab.items.isEmpty
-                      ? _EmptyVocabState(palette: palette)
-                      : ListView.separated(
-                          key: const Key('vocab_list_view'),
-                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 30),
-                          physics: const BouncingScrollPhysics(),
-                          itemCount: vocab.items.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: 12),
-                          itemBuilder: (context, index) {
-                            final item = vocab.items[index];
-                            return Dismissible(
-                              key: ValueKey(item.id),
-                              direction: DismissDirection.endToStart,
-                              onDismissed: (_) => _deleteWithUndo(item),
-                              background: Container(
-                                alignment: Alignment.centerRight,
-                                padding: const EdgeInsets.only(right: 22),
-                                decoration: BoxDecoration(
-                                  color: palette.danger,
-                                  borderRadius: BorderRadius.circular(18),
+                  ? _EmptyVocabState(palette: palette)
+                  : ListView.separated(
+                      key: const Key('vocab_list_view'),
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 30),
+                      physics: const BouncingScrollPhysics(),
+                      itemCount: vocab.items.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 12),
+                      itemBuilder: (context, index) {
+                        final item = vocab.items[index];
+                        return Dismissible(
+                          key: ValueKey(item.id),
+                          direction: DismissDirection.endToStart,
+                          onDismissed: (_) => _deleteWithUndo(item),
+                          background: Container(
+                            alignment: Alignment.centerRight,
+                            padding: const EdgeInsets.only(right: 22),
+                            decoration: BoxDecoration(
+                              color: palette.danger,
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                            child: const Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.delete_outline_rounded,
+                                  color: Colors.white,
                                 ),
-                                child: const Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(Icons.delete_outline_rounded,
-                                        color: Colors.white),
-                                    SizedBox(height: 2),
-                                    Text(
-                                      '删除',
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ],
+                                SizedBox(height: 2),
+                                Text(
+                                  '删除',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
-                              ),
-                              child: _VocabCard(
-                                entry: item,
-                                palette: palette,
-                                onJumpSource: () => _jumpToSource(item),
-                                onDelete: () => _deleteWithUndo(item),
-                              ),
-                            );
-                          },
-                        ),
+                              ],
+                            ),
+                          ),
+                          child: _VocabCard(
+                            entry: item,
+                            palette: palette,
+                            onJumpSource: () => _jumpToSource(item),
+                            onDelete: () => _deleteWithUndo(item),
+                          ),
+                        );
+                      },
+                    ),
             ),
           ],
         ),
@@ -215,42 +216,52 @@ class _VocabCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                entry.word,
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.3,
-                  color: palette.inkPrimary,
+              Expanded(
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    Text(
+                      entry.word,
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.3,
+                        color: palette.inkPrimary,
+                      ),
+                    ),
+                    Text(
+                      entry.phonetic,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: palette.inkMuted,
+                        fontFamily: 'Courier',
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: palette.accentSoft,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        entry.partOfSpeech,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: palette.accent,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Text(
-                entry.phonetic,
-                style: TextStyle(
-                  fontSize: 13,
-                  color: palette.inkMuted,
-                  fontFamily: 'Courier',
-                ),
-              ),
-              const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: palette.accentSoft,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  entry.partOfSpeech,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: palette.accent,
-                  ),
-                ),
-              ),
-              const Spacer(),
               IconButton(
                 key: Key('vocab_delete_${entry.wordNormalized}'),
                 tooltip: '删除生词',

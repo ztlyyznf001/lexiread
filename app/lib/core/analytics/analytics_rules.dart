@@ -10,7 +10,8 @@ class SessionSplitter {
     this.backgroundThreshold = const Duration(seconds: 30),
     String Function()? idGenerator,
     DateTime? initialTime,
-  }) : _idGen = idGenerator ?? (() => 'ses_${const Uuid().v4().substring(0, 12)}') {
+  }) : _idGen =
+           idGenerator ?? (() => 'ses_${const Uuid().v4().substring(0, 12)}') {
     _sessionId = _idGen();
     _sessionStartedAt = initialTime ?? DateTime.now();
   }

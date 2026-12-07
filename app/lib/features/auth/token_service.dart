@@ -86,9 +86,11 @@ class TokenService {
     final expectedSig = _sign('${parts[0]}.${parts[1]}');
     if (parts[2] != expectedSig) return null;
     try {
-      final decoded = jsonDecode(
-        utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
-      ) as Map<String, dynamic>;
+      final decoded =
+          jsonDecode(
+                utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+              )
+              as Map<String, dynamic>;
       final exp = decoded['exp'] as int;
       final currentMs = (now ?? DateTime.now()).millisecondsSinceEpoch;
       if (currentMs >= exp) return null;

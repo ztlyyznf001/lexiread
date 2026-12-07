@@ -34,7 +34,9 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
   Future<void> _reload() async {
     final userId = ref.read(authProvider).user?.id;
     if (userId == null) return;
-    final snap = await ref.read(insightsRepositoryProvider).loadSnapshot(userId);
+    final snap = await ref
+        .read(insightsRepositoryProvider)
+        .loadSnapshot(userId);
     if (mounted) {
       setState(() {
         _snapshot = snap;
@@ -84,7 +86,10 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                         const SizedBox(height: 2),
                         Text(
                           '实时基于本地 SQLite 埋点与进度聚合计算',
-                          style: TextStyle(fontSize: 12.5, color: palette.inkMuted),
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: palette.inkMuted,
+                          ),
                         ),
                       ],
                     ),
@@ -138,7 +143,8 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                     Expanded(
                       child: _kpiCard(
                         title: '累计有效精读',
-                        value: '${math.max(1, (snap.totalReadSeconds / 60).round())}',
+                        value:
+                            '${math.max(1, (snap.totalReadSeconds / 60).round())}',
                         unit: '分钟',
                         icon: Icons.schedule_rounded,
                         color: const Color(0xFF2563EB),
@@ -263,8 +269,9 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                                   value: ratio,
                                   minHeight: 8,
                                   backgroundColor: palette.surfaceElevated,
-                                  valueColor:
-                                      AlwaysStoppedAnimation<Color>(meta.color),
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    meta.color,
+                                  ),
                                 ),
                               ),
                             ),
@@ -346,8 +353,12 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                         children: [
                           Expanded(
                             child: OutlinedButton.icon(
-                              onPressed: () => ReaderSettingsSheet.show(context),
-                              icon: const Icon(Icons.palette_outlined, size: 17),
+                              onPressed: () =>
+                                  ReaderSettingsSheet.show(context),
+                              icon: const Icon(
+                                Icons.palette_outlined,
+                                size: 17,
+                              ),
                               label: const Text('主题与排版'),
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: palette.inkPrimary,
@@ -550,10 +561,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
 }
 
 class _SevenDayBarChart extends StatelessWidget {
-  const _SevenDayBarChart({
-    required this.points,
-    required this.palette,
-  });
+  const _SevenDayBarChart({required this.points, required this.palette});
 
   final List<DailyDurationPoint> points;
   final LexiPalette palette;

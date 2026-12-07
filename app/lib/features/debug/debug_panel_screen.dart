@@ -59,9 +59,7 @@ class _DebugPanelScreenState extends ConsumerState<DebugPanelScreen> {
 
     return Scaffold(
       backgroundColor: palette.background,
-      appBar: AppBar(
-        title: const Text('埋点、离线与性能调试面板'),
-      ),
+      appBar: AppBar(title: const Text('埋点、离线与性能调试面板')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
         children: [
@@ -214,27 +212,53 @@ class _DebugPanelScreenState extends ConsumerState<DebugPanelScreen> {
               children: [
                 Row(
                   children: [
-                    _metricTile('估算帧率', '${fps.estimatedFps.toStringAsFixed(1)} fps',
-                        palette.success, palette),
+                    _metricTile(
+                      '估算帧率',
+                      '${fps.estimatedFps.toStringAsFixed(1)} fps',
+                      palette.success,
+                      palette,
+                    ),
                     const SizedBox(width: 8),
-                    _metricTile('P95 总耗时', '${fps.p95TotalMs.toStringAsFixed(1)} ms',
-                        palette.inkPrimary, palette),
+                    _metricTile(
+                      'P95 总耗时',
+                      '${fps.p95TotalMs.toStringAsFixed(1)} ms',
+                      palette.inkPrimary,
+                      palette,
+                    ),
                     const SizedBox(width: 8),
-                    _metricTile('掉帧率', '${fps.jankRatePercent.toStringAsFixed(1)}%',
-                        fps.jankRatePercent < 5 ? palette.success : palette.warning, palette),
+                    _metricTile(
+                      '掉帧率',
+                      '${fps.jankRatePercent.toStringAsFixed(1)}%',
+                      fps.jankRatePercent < 5
+                          ? palette.success
+                          : palette.warning,
+                      palette,
+                    ),
                   ],
                 ),
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    _metricTile('Build P95', '${fps.p95BuildMs.toStringAsFixed(1)} ms',
-                        palette.inkSecondary, palette),
+                    _metricTile(
+                      'Build P95',
+                      '${fps.p95BuildMs.toStringAsFixed(1)} ms',
+                      palette.inkSecondary,
+                      palette,
+                    ),
                     const SizedBox(width: 8),
-                    _metricTile('Raster P95', '${fps.p95RasterMs.toStringAsFixed(1)} ms',
-                        palette.inkSecondary, palette),
+                    _metricTile(
+                      'Raster P95',
+                      '${fps.p95RasterMs.toStringAsFixed(1)} ms',
+                      palette.inkSecondary,
+                      palette,
+                    ),
                     const SizedBox(width: 8),
-                    _metricTile('冷启动', '${fps.coldStartMs} ms',
-                        palette.accent, palette),
+                    _metricTile(
+                      '冷启动',
+                      '${fps.coldStartMs} ms',
+                      palette.accent,
+                      palette,
+                    ),
                   ],
                 ),
                 const SizedBox(height: 6),
@@ -268,11 +292,26 @@ class _DebugPanelScreenState extends ConsumerState<DebugPanelScreen> {
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    _metricTile('待上报', '${q.pendingCount}', palette.warning, palette),
+                    _metricTile(
+                      '待上报',
+                      '${q.pendingCount}',
+                      palette.warning,
+                      palette,
+                    ),
                     const SizedBox(width: 8),
-                    _metricTile('已送达', '${q.sentCount}', palette.success, palette),
+                    _metricTile(
+                      '已送达',
+                      '${q.sentCount}',
+                      palette.success,
+                      palette,
+                    ),
                     const SizedBox(width: 8),
-                    _metricTile('死信失败', '${q.failedCount}', palette.danger, palette),
+                    _metricTile(
+                      '死信失败',
+                      '${q.failedCount}',
+                      palette.danger,
+                      palette,
+                    ),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -292,8 +331,8 @@ class _DebugPanelScreenState extends ConsumerState<DebugPanelScreen> {
                                   res == null
                                       ? '当前没有待上报事件'
                                       : res.success
-                                          ? '批量上报成功：送达 ${res.acceptedCount} 条（去重 ${res.duplicateCount}）'
-                                          : '上报失败：${res.errorMessage}',
+                                      ? '批量上报成功：送达 ${res.acceptedCount} 条（去重 ${res.duplicateCount}）'
+                                      : '上报失败：${res.errorMessage}',
                                 ),
                               ),
                             );
@@ -408,7 +447,10 @@ class _DebugPanelScreenState extends ConsumerState<DebugPanelScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(label, style: TextStyle(fontSize: 11, color: palette.inkMuted)),
+            Text(
+              label,
+              style: TextStyle(fontSize: 11, color: palette.inkMuted),
+            ),
             const SizedBox(height: 3),
             Text(
               value,

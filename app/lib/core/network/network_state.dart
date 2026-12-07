@@ -64,20 +64,18 @@ class NetworkConfigState {
 
 class NetworkController extends StateNotifier<NetworkConfigState> {
   NetworkController(this._prefs, {Connectivity? connectivity})
-      : _connectivity = connectivity,
-        super(
-          NetworkConfigState(
-            simulatedAirplaneMode:
-                _prefs.getBool(_kSimOfflineKey) ?? false,
-            transportMode: SyncTransportMode.fromKey(
-              _prefs.getString(_kTransportModeKey),
-            ),
-            serverBaseUrl:
-                _prefs.getString(_kServerUrlKey) ?? 'http://127.0.0.1:8787',
-            simulateServerFailure:
-                _prefs.getBool(_kSimFailureKey) ?? false,
+    : _connectivity = connectivity,
+      super(
+        NetworkConfigState(
+          simulatedAirplaneMode: _prefs.getBool(_kSimOfflineKey) ?? false,
+          transportMode: SyncTransportMode.fromKey(
+            _prefs.getString(_kTransportModeKey),
           ),
-        ) {
+          serverBaseUrl:
+              _prefs.getString(_kServerUrlKey) ?? 'http://127.0.0.1:8787',
+          simulateServerFailure: _prefs.getBool(_kSimFailureKey) ?? false,
+        ),
+      ) {
     _initConnectivity();
   }
 
@@ -109,7 +107,8 @@ class NetworkController extends StateNotifier<NetworkConfigState> {
 
   void _applyConnectivity(List<ConnectivityResult> results) {
     final wasOffline = state.isOffline;
-    final hasNet = results.isNotEmpty &&
+    final hasNet =
+        results.isNotEmpty &&
         !results.every((r) => r == ConnectivityResult.none);
     String type = 'offline';
     if (results.contains(ConnectivityResult.wifi)) {

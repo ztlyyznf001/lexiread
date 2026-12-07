@@ -1,0 +1,57 @@
+name: LexiRead CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  flutter-check:
+    name: Flutter Lint, Format & Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install SQLite3 for sqflite_common_ffi tests
+        run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
+
+      - name: Install Flutter dependencies
+        run: flutter pub get
+
+      - name: Verify Dart formatting
+        run: dart format --output=none --set-exit-if-changed lib test
+
+      - name: Run static analysis
+        run: flutter analyze --fatal-infos
+
+      - name: Run Flutter unit & widget tests
+        run: flutter test --reporter expanded
+
+  server-and-analytics-check:
+    name: Optional Node Sync Server & SQL Analytics
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run Sync & Analytics Server integration tests
+        run: node --test server/test/sync.test.mjs
+
+      - name: Verify SQL Analytics queries execution
+        run: node analytics/run_analytics.mjs --demo

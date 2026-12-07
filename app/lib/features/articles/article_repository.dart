@@ -15,11 +15,9 @@ class AdjacentArticles {
 
 /// Offline-first Article & ReadingProgress Repository backed by SQLite.
 class ArticleRepository {
-  ArticleRepository({
-    required AppDatabase db,
-    required SyncEngine syncEngine,
-  })  : _db = db,
-        _syncEngine = syncEngine;
+  ArticleRepository({required AppDatabase db, required SyncEngine syncEngine})
+    : _db = db,
+      _syncEngine = syncEngine;
 
   final AppDatabase _db;
   final SyncEngine _syncEngine;
@@ -45,13 +43,13 @@ class ArticleRepository {
       args.add(difficulty);
     }
 
-    final whereSql =
-        whereParts.isEmpty ? '' : 'WHERE ${whereParts.join(' AND ')}';
+    final whereSql = whereParts.isEmpty
+        ? ''
+        : 'WHERE ${whereParts.join(' AND ')}';
 
     args.addAll([limit, offset]);
 
-    final rows = await db.rawQuery(
-      '''
+    final rows = await db.rawQuery('''
       SELECT
         a.*,
         p.progress_percent AS p_progress_percent,
@@ -69,9 +67,7 @@ class ArticleRepository {
       $whereSql
       ORDER BY a.published_at DESC, a.id ASC
       LIMIT ? OFFSET ?
-      ''',
-      args,
-    );
+      ''', args);
 
     return rows.map((row) {
       final article = Article.fromDb(row);
@@ -116,7 +112,9 @@ class ArticleRepository {
     );
     return ArticleWithProgress(
       article: article,
-      progress: progRows.isEmpty ? null : ReadingProgress.fromDb(progRows.first),
+      progress: progRows.isEmpty
+          ? null
+          : ReadingProgress.fromDb(progRows.first),
     );
   }
 
@@ -156,15 +154,18 @@ class ArticleRepository {
       limit: 1,
     );
 
-    final existing =
-        existingRows.isEmpty ? null : ReadingProgress.fromDb(existingRows.first);
+    final existing = existingRows.isEmpty
+        ? null
+        : ReadingProgress.fromDb(existingRows.first);
 
     final wasCompleted = existing?.isCompleted ?? false;
-    final isCompletedNow = wasCompleted || markCompleted || progressPercent >= 0.95;
+    final isCompletedNow =
+        wasCompleted || markCompleted || progressPercent >= 0.95;
     final newlyCompleted = !wasCompleted && isCompletedNow;
 
-    final clampedPercent =
-        isCompletedNow ? 1.0 : progressPercent.clamp(0.0, 1.0);
+    final clampedPercent = isCompletedNow
+        ? 1.0
+        : progressPercent.clamp(0.0, 1.0);
     final nextTotalSec =
         (existing?.totalReadSeconds ?? 0) + math.max<int>(0, addReadSeconds);
     final nextVersion = (existing?.version ?? 0) + 1;

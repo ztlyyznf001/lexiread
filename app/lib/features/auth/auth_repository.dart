@@ -24,10 +24,10 @@ class AuthRepository {
     required SharedPreferences prefs,
     required NetworkConfigState Function() readNetwork,
     http.Client? httpClient,
-  })  : _db = db,
-        _prefs = prefs,
-        _readNetwork = readNetwork,
-        _http = httpClient ?? http.Client();
+  }) : _db = db,
+       _prefs = prefs,
+       _readNetwork = readNetwork,
+       _http = httpClient ?? http.Client();
 
   static const _kTokenKey = 'lexi_auth_token';
   static const _kUserIdKey = 'lexi_auth_user_id';
@@ -123,7 +123,8 @@ class AuthRepository {
           userId = data['user']['id'] as String;
           issued = IssuedToken(
             token: data['token'] as String,
-            expiresAt: (data['expires_at'] as int?) ??
+            expiresAt:
+                (data['expires_at'] as int?) ??
                 now + TokenService.defaultTtl.inMilliseconds,
           );
         } else if (resp.statusCode == 409) {
@@ -192,7 +193,8 @@ class AuthRepository {
           final userId = userJson['id'] as String;
           final displayName = userJson['display_name'] as String;
           final token = data['token'] as String;
-          final expiresAt = (data['expires_at'] as int?) ??
+          final expiresAt =
+              (data['expires_at'] as int?) ??
               now + TokenService.defaultTtl.inMilliseconds;
           final row = {
             'id': userId,
@@ -204,8 +206,11 @@ class AuthRepository {
             'last_login_at': now,
             'created_at': (userJson['created_at'] as int?) ?? now,
           };
-          await db.insert('users', row,
-              conflictAlgorithm: ConflictAlgorithm.replace);
+          await db.insert(
+            'users',
+            row,
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
           await _persistSession(userId, token);
           return AppUser.fromMap(row);
         } else if (resp.statusCode == 401) {

@@ -36,7 +36,9 @@ class _ArticleListScreenState extends ConsumerState<ArticleListScreen> {
     super.initState();
     _scrollCtrl.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(articleListProvider.notifier).loadInitial(showBriefSkeleton: true);
+      ref
+          .read(articleListProvider.notifier)
+          .loadInitial(showBriefSkeleton: true);
       _scheduleExposureProbe();
     });
     // Periodic exposure dwell tick (250ms) so cards sitting >=500ms at >=50% area qualify accurately.
@@ -345,7 +347,9 @@ class _ArticleListScreenState extends ConsumerState<ArticleListScreen> {
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            color: selected ? Colors.white : palette.inkSecondary,
+                            color: selected
+                                ? Colors.white
+                                : palette.inkSecondary,
                           ),
                         ),
                       ),
@@ -361,106 +365,106 @@ class _ArticleListScreenState extends ConsumerState<ArticleListScreen> {
               child: listState.isInitialLoading
                   ? ArticleListSkeleton(palette: palette)
                   : listState.items.isEmpty
-                      ? _EmptyFilterState(
-                          palette: palette,
-                          onReset: () {
-                            ref
-                                .read(articleListProvider.notifier)
-                                .selectCategory('all');
-                            ref
-                                .read(articleListProvider.notifier)
-                                .selectDifficulty('all');
-                          },
-                        )
-                      : RefreshIndicator(
-                          color: palette.accent,
-                          backgroundColor: palette.surface,
-                          onRefresh: () async {
-                            final res = await ref
-                                .read(articleListProvider.notifier)
-                                .refresh();
-                            if (context.mounted && res.message != null) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(res.message!),
-                                  duration: const Duration(seconds: 2),
+                  ? _EmptyFilterState(
+                      palette: palette,
+                      onReset: () {
+                        ref
+                            .read(articleListProvider.notifier)
+                            .selectCategory('all');
+                        ref
+                            .read(articleListProvider.notifier)
+                            .selectDifficulty('all');
+                      },
+                    )
+                  : RefreshIndicator(
+                      color: palette.accent,
+                      backgroundColor: palette.surface,
+                      onRefresh: () async {
+                        final res = await ref
+                            .read(articleListProvider.notifier)
+                            .refresh();
+                        if (context.mounted && res.message != null) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(res.message!),
+                              duration: const Duration(seconds: 2),
+                            ),
+                          );
+                        }
+                      },
+                      child: ListView.builder(
+                        key: const Key('article_list_view'),
+                        controller: _scrollCtrl,
+                        physics: const AlwaysScrollableScrollPhysics(
+                          parent: BouncingScrollPhysics(),
+                        ),
+                        padding: const EdgeInsets.fromLTRB(16, 6, 16, 28),
+                        itemCount: listState.items.length + 1,
+                        itemBuilder: (context, index) {
+                          if (index == listState.items.length) {
+                            if (listState.isLoadingMore) {
+                              return Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 20,
+                                ),
+                                child: Center(
+                                  child: SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.2,
+                                      color: palette.accent,
+                                    ),
+                                  ),
                                 ),
                               );
                             }
-                          },
-                          child: ListView.builder(
-                            key: const Key('article_list_view'),
-                            controller: _scrollCtrl,
-                            physics: const AlwaysScrollableScrollPhysics(
-                              parent: BouncingScrollPhysics(),
-                            ),
-                            padding: const EdgeInsets.fromLTRB(16, 6, 16, 28),
-                            itemCount: listState.items.length + 1,
-                            itemBuilder: (context, index) {
-                              if (index == listState.items.length) {
-                                if (listState.isLoadingMore) {
-                                  return Padding(
-                                    padding:
-                                        const EdgeInsets.symmetric(vertical: 20),
-                                    child: Center(
-                                      child: SizedBox(
-                                        width: 22,
-                                        height: 22,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2.2,
-                                          color: palette.accent,
-                                        ),
-                                      ),
-                                    ),
-                                  );
-                                }
-                                return Padding(
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 20),
-                                  child: Center(
-                                    child: Text(
-                                      listState.hasMore
-                                          ? '上拉加载更多文章'
-                                          : '已展示全部 ${listState.items.length} 篇本地精选文章',
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        color: palette.inkMuted,
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              }
-
-                              final item = listState.items[index];
-                              final cardKey = _cardKeys.putIfAbsent(
-                                item.article.id,
-                                () => GlobalKey(),
-                              );
-                              final animId =
-                                  '${listState.filterEpoch}_${item.article.id}';
-                              final shouldStagger =
-                                  index < 7 && !_animatedKeys.contains(animId);
-                              if (shouldStagger) {
-                                _animatedKeys.add(animId);
-                              }
-
-                              return _StaggerEntranceCard(
-                                key: ValueKey(animId),
-                                index: index,
-                                animate: shouldStagger,
-                                child: Padding(
-                                  padding: const EdgeInsets.only(bottom: 16),
-                                  child: _ArticleFeedCard(
-                                    key: cardKey,
-                                    item: item,
-                                    palette: palette,
-                                    onTap: () => _openArticle(item),
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 20),
+                              child: Center(
+                                child: Text(
+                                  listState.hasMore
+                                      ? '上拉加载更多文章'
+                                      : '已展示全部 ${listState.items.length} 篇本地精选文章',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: palette.inkMuted,
                                   ),
                                 ),
-                              );
-                            },
-                          ),
-                        ),
+                              ),
+                            );
+                          }
+
+                          final item = listState.items[index];
+                          final cardKey = _cardKeys.putIfAbsent(
+                            item.article.id,
+                            () => GlobalKey(),
+                          );
+                          final animId =
+                              '${listState.filterEpoch}_${item.article.id}';
+                          final shouldStagger =
+                              index < 7 && !_animatedKeys.contains(animId);
+                          if (shouldStagger) {
+                            _animatedKeys.add(animId);
+                          }
+
+                          return _StaggerEntranceCard(
+                            key: ValueKey(animId),
+                            index: index,
+                            animate: shouldStagger,
+                            child: Padding(
+                              padding: const EdgeInsets.only(bottom: 16),
+                              child: _ArticleFeedCard(
+                                key: cardKey,
+                                item: item,
+                                palette: palette,
+                                onTap: () => _openArticle(item),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
             ),
           ],
         ),
@@ -527,10 +531,7 @@ class _StaggerEntranceCardState extends State<_StaggerEntranceCard>
     if (!widget.animate) return widget.child;
     return FadeTransition(
       opacity: _fade,
-      child: SlideTransition(
-        position: _slide,
-        child: widget.child,
-      ),
+      child: SlideTransition(position: _slide, child: widget.child),
     );
   }
 }
@@ -761,10 +762,7 @@ class _ArticleFeedCard extends StatelessWidget {
 }
 
 class _EmptyFilterState extends StatelessWidget {
-  const _EmptyFilterState({
-    required this.palette,
-    required this.onReset,
-  });
+  const _EmptyFilterState({required this.palette, required this.onReset});
 
   final LexiPalette palette;
   final VoidCallback onReset;
@@ -788,10 +786,7 @@ class _EmptyFilterState extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 14),
-            OutlinedButton(
-              onPressed: onReset,
-              child: const Text('重置筛选'),
-            ),
+            OutlinedButton(onPressed: onReset, child: const Text('重置筛选')),
           ],
         ),
       ),

@@ -25,12 +25,15 @@ class FunnelMetrics {
   final int openedArticles;
   final int finishedArticles;
 
-  double get openRate =>
-      exposedArticles == 0 ? 0.0 : (openedArticles / exposedArticles).clamp(0.0, 1.0);
-  double get finishRateFromOpen =>
-      openedArticles == 0 ? 0.0 : (finishedArticles / openedArticles).clamp(0.0, 1.0);
-  double get overallFinishRate =>
-      exposedArticles == 0 ? 0.0 : (finishedArticles / exposedArticles).clamp(0.0, 1.0);
+  double get openRate => exposedArticles == 0
+      ? 0.0
+      : (openedArticles / exposedArticles).clamp(0.0, 1.0);
+  double get finishRateFromOpen => openedArticles == 0
+      ? 0.0
+      : (finishedArticles / openedArticles).clamp(0.0, 1.0);
+  double get overallFinishRate => exposedArticles == 0
+      ? 0.0
+      : (finishedArticles / exposedArticles).clamp(0.0, 1.0);
 }
 
 class CategoryProgressStat {

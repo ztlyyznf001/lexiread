@@ -176,11 +176,19 @@ class _ArticleCelebrationOverlayState extends State<ArticleCelebrationOverlay>
                     child: AnimatedBuilder(
                       animation: _ctrl,
                       builder: (context, _) {
-                        final checkT = ((_ctrl.value - 0.06) / 0.28).clamp(0.0, 1.0);
-                        final pulseT = ((_ctrl.value - 0.15) / 0.45).clamp(0.0, 1.0);
+                        final checkT = ((_ctrl.value - 0.06) / 0.28).clamp(
+                          0.0,
+                          1.0,
+                        );
+                        final pulseT = ((_ctrl.value - 0.15) / 0.45).clamp(
+                          0.0,
+                          1.0,
+                        );
                         return CustomPaint(
                           painter: _CheckHaloPainter(
-                            checkProgress: Curves.easeOutCubic.transform(checkT),
+                            checkProgress: Curves.easeOutCubic.transform(
+                              checkT,
+                            ),
                             pulseProgress: pulseT,
                             accent: p.success,
                           ),
@@ -225,11 +233,19 @@ class _ArticleCelebrationOverlayState extends State<ArticleCelebrationOverlay>
                       children: [
                         _statCol('连续打卡', '${widget.streakDays} 天', p.accent, p),
                         _divider(p),
-                        _statCol('本篇用时', _formatDuration(widget.readSeconds),
-                            p.inkPrimary, p),
+                        _statCol(
+                          '本篇用时',
+                          _formatDuration(widget.readSeconds),
+                          p.inkPrimary,
+                          p,
+                        ),
                         _divider(p),
-                        _statCol('收藏生词', '${widget.wordsCollected} 词',
-                            p.success, p),
+                        _statCol(
+                          '收藏生词',
+                          '${widget.wordsCollected} 词',
+                          p.success,
+                          p,
+                        ),
                       ],
                     ),
                   ),
@@ -254,7 +270,8 @@ class _ArticleCelebrationOverlayState extends State<ArticleCelebrationOverlay>
                           ),
                         ),
                       ),
-                      if (widget.hasNextArticle && widget.onNextArticle != null) ...[
+                      if (widget.hasNextArticle &&
+                          widget.onNextArticle != null) ...[
                         const SizedBox(width: 10),
                         Expanded(
                           child: FilledButton(
@@ -301,10 +318,7 @@ class _ArticleCelebrationOverlayState extends State<ArticleCelebrationOverlay>
             ),
           ),
           const SizedBox(height: 3),
-          Text(
-            label,
-            style: TextStyle(fontSize: 11.5, color: p.inkMuted),
-          ),
+          Text(label, style: TextStyle(fontSize: 11.5, color: p.inkMuted)),
         ],
       ),
     );
@@ -351,7 +365,8 @@ class _ConfettiPainter extends CustomPainter {
       // Exponential air drag approximation for natural confetti flutter
       final drag = 1.0 - math.exp(-sec * 1.45);
       final x = origin.dx + p.vx * drag * 0.78;
-      final y = origin.dy + p.vy * drag * 0.65 + 0.5 * gravity * sec * sec * 0.42;
+      final y =
+          origin.dy + p.vy * drag * 0.65 + 0.5 * gravity * sec * sec * 0.42;
 
       final paint = Paint()..color = p.color.withValues(alpha: alpha);
       canvas.save();

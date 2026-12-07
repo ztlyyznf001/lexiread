@@ -8,10 +8,7 @@ import 'package:flutter/services.dart';
 ///    dynamic rounded corners, and underlying list parallax reveal.
 /// 3. Physics-driven `SpringSimulation` cancel bounce when released below commit threshold.
 class InteractiveHeroPageRoute<T> extends PageRoute<T> {
-  InteractiveHeroPageRoute({
-    required this.builder,
-    super.settings,
-  });
+  InteractiveHeroPageRoute({required this.builder, super.settings});
 
   final WidgetBuilder builder;
 
@@ -154,8 +151,10 @@ class _InteractiveSwipeBackWrapperState
     if (!_isDragging) return;
     final width = MediaQuery.sizeOf(context).width;
     if (width <= 0) return;
-    final next = (_springCtrl.value + details.primaryDelta! / width)
-        .clamp(0.0, 1.0);
+    final next = (_springCtrl.value + details.primaryDelta! / width).clamp(
+      0.0,
+      1.0,
+    );
     _springCtrl.value = next;
 
     // Tactile tick when crossing the dismiss threshold
@@ -175,7 +174,8 @@ class _InteractiveSwipeBackWrapperState
     final current = _springCtrl.value;
 
     final shouldDismiss =
-        current >= _commitFraction || (vx >= _commitVelocityPxPerSec && current > 0.06);
+        current >= _commitFraction ||
+        (vx >= _commitVelocityPxPerSec && current > 0.06);
 
     if (shouldDismiss) {
       HapticFeedback.lightImpact();
@@ -201,8 +201,14 @@ class _InteractiveSwipeBackWrapperState
   void _onDragCancel() {
     if (!_isDragging) return;
     _isDragging = false;
-    const spring = SpringDescription(mass: 1.0, stiffness: 420.0, damping: 32.0);
-    _springCtrl.animateWith(SpringSimulation(spring, _springCtrl.value, 0.0, 0.0));
+    const spring = SpringDescription(
+      mass: 1.0,
+      stiffness: 420.0,
+      damping: 32.0,
+    );
+    _springCtrl.animateWith(
+      SpringSimulation(spring, _springCtrl.value, 0.0, 0.0),
+    );
   }
 
   @override
@@ -236,7 +242,9 @@ class _InteractiveSwipeBackWrapperState
                   borderRadius: BorderRadius.circular(radius),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.24 * (1 - progress * 0.5)),
+                      color: Colors.black.withValues(
+                        alpha: 0.24 * (1 - progress * 0.5),
+                      ),
                       blurRadius: 28,
                       offset: const Offset(-6, 0),
                     ),

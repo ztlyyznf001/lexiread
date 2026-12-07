@@ -145,23 +145,31 @@ class _BounceBookmarkButtonState extends State<BounceBookmarkButton>
     );
     _scaleAnim = TweenSequence<double>([
       TweenSequenceItem(
-        tween: Tween(begin: 1.0, end: 0.72)
-            .chain(CurveTween(curve: Curves.easeOut)),
+        tween: Tween(
+          begin: 1.0,
+          end: 0.72,
+        ).chain(CurveTween(curve: Curves.easeOut)),
         weight: 22,
       ),
       TweenSequenceItem(
-        tween: Tween(begin: 0.72, end: 1.32)
-            .chain(CurveTween(curve: Curves.easeOutBack)),
+        tween: Tween(
+          begin: 0.72,
+          end: 1.32,
+        ).chain(CurveTween(curve: Curves.easeOutBack)),
         weight: 38,
       ),
       TweenSequenceItem(
-        tween: Tween(begin: 1.32, end: 0.94)
-            .chain(CurveTween(curve: Curves.easeInOut)),
+        tween: Tween(
+          begin: 1.32,
+          end: 0.94,
+        ).chain(CurveTween(curve: Curves.easeInOut)),
         weight: 22,
       ),
       TweenSequenceItem(
-        tween: Tween(begin: 0.94, end: 1.0)
-            .chain(CurveTween(curve: Curves.easeOut)),
+        tween: Tween(
+          begin: 0.94,
+          end: 1.0,
+        ).chain(CurveTween(curve: Curves.easeOut)),
         weight: 18,
       ),
     ]).animate(_ctrl);
@@ -181,7 +189,9 @@ class _BounceBookmarkButtonState extends State<BounceBookmarkButton>
 
   @override
   Widget build(BuildContext context) {
-    final color = widget.isCollected ? widget.activeColor : widget.inactiveColor;
+    final color = widget.isCollected
+        ? widget.activeColor
+        : widget.inactiveColor;
 
     final iconWidget = AnimatedBuilder(
       animation: _ctrl,
@@ -202,7 +212,9 @@ class _BounceBookmarkButtonState extends State<BounceBookmarkButton>
         widget.isCollected
             ? Icons.bookmark_rounded
             : Icons.bookmark_add_outlined,
-        color: widget.label != null && widget.isCollected ? Colors.white : color,
+        color: widget.label != null && widget.isCollected
+            ? Colors.white
+            : color,
         size: 20,
       ),
     );
@@ -211,10 +223,7 @@ class _BounceBookmarkButtonState extends State<BounceBookmarkButton>
       return InkWell(
         onTap: _handleTap,
         borderRadius: BorderRadius.circular(24),
-        child: Padding(
-          padding: const EdgeInsets.all(8),
-          child: iconWidget,
-        ),
+        child: Padding(padding: const EdgeInsets.all(8), child: iconWidget),
       );
     }
 
@@ -230,7 +239,9 @@ class _BounceBookmarkButtonState extends State<BounceBookmarkButton>
               : widget.activeColor.withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: widget.activeColor.withValues(alpha: widget.isCollected ? 1 : 0.35),
+            color: widget.activeColor.withValues(
+              alpha: widget.isCollected ? 1 : 0.35,
+            ),
           ),
         ),
         child: Row(

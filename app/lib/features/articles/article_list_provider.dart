@@ -65,13 +65,13 @@ class ArticleListNotifier extends StateNotifier<ArticleListState> {
     required NetworkConfigState Function() readNetwork,
     required String? Function() readUserId,
     required String? Function() readToken,
-  })  : _repo = repo,
-        _analytics = analytics,
-        _syncEngine = syncEngine,
-        _readNetwork = readNetwork,
-        _readUserId = readUserId,
-        _readToken = readToken,
-        super(const ArticleListState());
+  }) : _repo = repo,
+       _analytics = analytics,
+       _syncEngine = syncEngine,
+       _readNetwork = readNetwork,
+       _readUserId = readUserId,
+       _readToken = readToken,
+       super(const ArticleListState());
 
   static const int _pageSize = 8;
 

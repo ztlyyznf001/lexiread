@@ -27,7 +27,8 @@ final appDatabaseProvider = Provider<AppDatabase>(
 );
 
 final performanceMonitorProvider = ChangeNotifierProvider<PerformanceMonitor>(
-  (ref) => throw UnimplementedError('performanceMonitorProvider not overridden'),
+  (ref) =>
+      throw UnimplementedError('performanceMonitorProvider not overridden'),
 );
 
 final dictionaryServiceProvider = Provider<DictionaryService>(
@@ -37,13 +38,13 @@ final dictionaryServiceProvider = Provider<DictionaryService>(
 /// Reader typography & theme preferences persisted in SharedPreferences.
 class ReaderPreferencesNotifier extends StateNotifier<ReaderPreferences> {
   ReaderPreferencesNotifier(this._prefs)
-      : super(
-          ReaderPreferences(
-            fontSize: _prefs.getDouble(_kFontSizeKey) ?? 18.0,
-            lineHeight: _prefs.getDouble(_kLineHeightKey) ?? 1.72,
-            themeMode: ReaderThemeMode.fromKey(_prefs.getString(_kThemeKey)),
-          ),
-        );
+    : super(
+        ReaderPreferences(
+          fontSize: _prefs.getDouble(_kFontSizeKey) ?? 18.0,
+          lineHeight: _prefs.getDouble(_kLineHeightKey) ?? 1.72,
+          themeMode: ReaderThemeMode.fromKey(_prefs.getString(_kThemeKey)),
+        ),
+      );
 
   static const _kFontSizeKey = 'lexi_reader_font_size';
   static const _kLineHeightKey = 'lexi_reader_line_height';
@@ -69,16 +70,16 @@ class ReaderPreferencesNotifier extends StateNotifier<ReaderPreferences> {
 
 final readerPreferencesProvider =
     StateNotifierProvider<ReaderPreferencesNotifier, ReaderPreferences>((ref) {
-  return ReaderPreferencesNotifier(ref.watch(sharedPreferencesProvider));
-});
+      return ReaderPreferencesNotifier(ref.watch(sharedPreferencesProvider));
+    });
 
 final networkProvider =
     StateNotifierProvider<NetworkController, NetworkConfigState>((ref) {
-  return NetworkController(
-    ref.watch(sharedPreferencesProvider),
-    connectivity: Connectivity(),
-  );
-});
+      return NetworkController(
+        ref.watch(sharedPreferencesProvider),
+        connectivity: Connectivity(),
+      );
+    });
 
 final syncEngineProvider = ChangeNotifierProvider<SyncEngine>((ref) {
   return SyncEngine(
@@ -87,7 +88,9 @@ final syncEngineProvider = ChangeNotifierProvider<SyncEngine>((ref) {
   );
 });
 
-final analyticsServiceProvider = ChangeNotifierProvider<AnalyticsService>((ref) {
+final analyticsServiceProvider = ChangeNotifierProvider<AnalyticsService>((
+  ref,
+) {
   final transport = AdaptiveAnalyticsTransport(
     readNetwork: () => ref.read(networkProvider),
   );
@@ -142,21 +145,21 @@ final insightsRepositoryProvider = Provider<InsightsRepository>((ref) {
 
 final articleListProvider =
     StateNotifierProvider<ArticleListNotifier, ArticleListState>((ref) {
-  return ArticleListNotifier(
-    repo: ref.watch(articleRepositoryProvider),
-    analytics: ref.read(analyticsServiceProvider),
-    syncEngine: ref.read(syncEngineProvider),
-    readNetwork: () => ref.read(networkProvider),
-    readUserId: () => ref.read(authProvider).user?.id,
-    readToken: () => ref.read(authProvider).user?.accessToken,
-  );
-});
+      return ArticleListNotifier(
+        repo: ref.watch(articleRepositoryProvider),
+        analytics: ref.read(analyticsServiceProvider),
+        syncEngine: ref.read(syncEngineProvider),
+        readNetwork: () => ref.read(networkProvider),
+        readUserId: () => ref.read(authProvider).user?.id,
+        readToken: () => ref.read(authProvider).user?.accessToken,
+      );
+    });
 
 final vocabularyProvider =
     StateNotifierProvider<VocabularyNotifier, VocabularyState>((ref) {
-  return VocabularyNotifier(
-    repo: ref.watch(vocabularyRepositoryProvider),
-    analytics: ref.read(analyticsServiceProvider),
-    readUserId: () => ref.read(authProvider).user?.id,
-  );
-});
+      return VocabularyNotifier(
+        repo: ref.watch(vocabularyRepositoryProvider),
+        analytics: ref.read(analyticsServiceProvider),
+        readUserId: () => ref.read(authProvider).user?.id,
+      );
+    });

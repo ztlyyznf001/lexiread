@@ -36,11 +36,9 @@ class AuthState {
 }
 
 class AuthNotifier extends StateNotifier<AuthState> {
-  AuthNotifier(
-    this._repo, {
-    void Function(AppUser? user)? onAuthChanged,
-  })  : _onAuthChanged = onAuthChanged,
-        super(const AuthState()) {
+  AuthNotifier(this._repo, {void Function(AppUser? user)? onAuthChanged})
+    : _onAuthChanged = onAuthChanged,
+      super(const AuthState()) {
     _restore();
   }
 
@@ -68,10 +66,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       state = state.copyWith(isSubmitting: false, errorMessage: e.message);
       return false;
     } catch (e) {
-      state = state.copyWith(
-        isSubmitting: false,
-        errorMessage: '登录失败：$e',
-      );
+      state = state.copyWith(isSubmitting: false, errorMessage: '登录失败：$e');
       return false;
     }
   }
@@ -95,10 +90,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       state = state.copyWith(isSubmitting: false, errorMessage: e.message);
       return false;
     } catch (e) {
-      state = state.copyWith(
-        isSubmitting: false,
-        errorMessage: '注册失败：$e',
-      );
+      state = state.copyWith(isSubmitting: false, errorMessage: '注册失败：$e');
       return false;
     }
   }

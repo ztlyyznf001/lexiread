@@ -60,11 +60,13 @@ class _LexiReadAppState extends ConsumerState<LexiReadApp> {
       final analytics = ref.read(analyticsServiceProvider);
       final restored = ref.read(authProvider).isAuthenticated;
       unawaited(
-        analytics.track(AnalyticsEventName.appOpen, {
-          'launch_type': 'cold',
-          'cold_start_ms': elapsedMs,
-          'restored_session': restored,
-        }).then((_) => analytics.flushOnColdStart()),
+        analytics
+            .track(AnalyticsEventName.appOpen, {
+              'launch_type': 'cold',
+              'cold_start_ms': elapsedMs,
+              'restored_session': restored,
+            })
+            .then((_) => analytics.flushOnColdStart()),
       );
     });
   }
@@ -88,8 +90,8 @@ class _LexiReadAppState extends ConsumerState<LexiReadApp> {
               ),
             )
           : auth.isAuthenticated
-              ? const HomeShell()
-              : const LoginScreen(),
+          ? const HomeShell()
+          : const LoginScreen(),
     );
   }
 }

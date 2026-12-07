@@ -20,8 +20,9 @@ class ElasticCategoryBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final selectedIndex =
-        categories.indexWhere((c) => c.key == selectedKey).clamp(0, categories.length - 1);
+    final selectedIndex = categories
+        .indexWhere((c) => c.key == selectedKey)
+        .clamp(0, categories.length - 1);
 
     return Container(
       height: 44,
@@ -77,8 +78,9 @@ class ElasticCategoryBar extends StatelessWidget {
                           duration: const Duration(milliseconds: 220),
                           style: TextStyle(
                             fontSize: 13.5,
-                            fontWeight:
-                                isSelected ? FontWeight.w700 : FontWeight.w500,
+                            fontWeight: isSelected
+                                ? FontWeight.w700
+                                : FontWeight.w500,
                             color: isSelected
                                 ? palette.inkPrimary
                                 : palette.inkSecondary,
@@ -183,8 +185,9 @@ class ElasticBottomNavBar extends StatelessWidget {
                                   children: [
                                     AnimatedScale(
                                       scale: active ? 1.08 : 1.0,
-                                      duration:
-                                          const Duration(milliseconds: 220),
+                                      duration: const Duration(
+                                        milliseconds: 220,
+                                      ),
                                       curve: Curves.easeOutBack,
                                       child: Icon(
                                         active ? item.activeIcon : item.icon,
@@ -205,8 +208,9 @@ class ElasticBottomNavBar extends StatelessWidget {
                                           ),
                                           decoration: BoxDecoration(
                                             color: palette.accent,
-                                            borderRadius:
-                                                BorderRadius.circular(8),
+                                            borderRadius: BorderRadius.circular(
+                                              8,
+                                            ),
                                           ),
                                           child: Text(
                                             badgeCount > 99

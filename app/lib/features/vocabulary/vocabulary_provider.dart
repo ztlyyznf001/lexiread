@@ -6,18 +6,12 @@ import '../../core/db/models.dart';
 import 'vocabulary_repository.dart';
 
 class VocabularyState {
-  const VocabularyState({
-    this.items = const [],
-    this.isLoading = true,
-  });
+  const VocabularyState({this.items = const [], this.isLoading = true});
 
   final List<VocabularyEntry> items;
   final bool isLoading;
 
-  VocabularyState copyWith({
-    List<VocabularyEntry>? items,
-    bool? isLoading,
-  }) {
+  VocabularyState copyWith({List<VocabularyEntry>? items, bool? isLoading}) {
     return VocabularyState(
       items: items ?? this.items,
       isLoading: isLoading ?? this.isLoading,
@@ -30,10 +24,10 @@ class VocabularyNotifier extends StateNotifier<VocabularyState> {
     required VocabularyRepository repo,
     required AnalyticsService analytics,
     required String? Function() readUserId,
-  })  : _repo = repo,
-        _analytics = analytics,
-        _readUserId = readUserId,
-        super(const VocabularyState());
+  }) : _repo = repo,
+       _analytics = analytics,
+       _readUserId = readUserId,
+       super(const VocabularyState());
 
   final VocabularyRepository _repo;
   final AnalyticsService _analytics;

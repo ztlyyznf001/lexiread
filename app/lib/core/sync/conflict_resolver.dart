@@ -17,8 +17,14 @@ class ConflictResolver {
     final localWins = local.updatedAt >= remote.updatedAt;
     final winner = localWins ? local : remote;
     final completed = local.isCompleted || remote.isCompleted;
-    final earliestCompletedAt = _minNullable(local.completedAt, remote.completedAt);
-    final mergedSeconds = math.max(local.totalReadSeconds, remote.totalReadSeconds);
+    final earliestCompletedAt = _minNullable(
+      local.completedAt,
+      remote.completedAt,
+    );
+    final mergedSeconds = math.max(
+      local.totalReadSeconds,
+      remote.totalReadSeconds,
+    );
     final mergedVersion = math.max(local.version, remote.version) + 1;
 
     return ReadingProgress(

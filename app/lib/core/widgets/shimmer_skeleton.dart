@@ -5,11 +5,7 @@ import '../../app/theme.dart';
 /// Pure GPU ShaderMask Shimmer effect — zero extra package dependency,
 /// theme-aware across Light / Sepia / Dark modes.
 class LexiShimmer extends StatefulWidget {
-  const LexiShimmer({
-    super.key,
-    required this.child,
-    required this.palette,
-  });
+  const LexiShimmer({super.key, required this.child, required this.palette});
 
   final Widget child;
   final LexiPalette palette;

@@ -67,8 +67,8 @@ class AdaptiveAnalyticsTransport implements AnalyticsTransport {
   AdaptiveAnalyticsTransport({
     required NetworkConfigState Function() readNetwork,
     http.Client? httpClient,
-  })  : _readNetwork = readNetwork,
-        _http = httpClient ?? http.Client();
+  }) : _readNetwork = readNetwork,
+       _http = httpClient ?? http.Client();
 
   final NetworkConfigState Function() _readNetwork;
   final http.Client _http;
@@ -76,7 +76,8 @@ class AdaptiveAnalyticsTransport implements AnalyticsTransport {
 
   @override
   Future<BatchUploadResult> uploadBatch(
-      List<AnalyticsEventRecord> events) async {
+    List<AnalyticsEventRecord> events,
+  ) async {
     final net = _readNetwork();
     final sw = Stopwatch()..start();
 
@@ -198,10 +199,10 @@ class AnalyticsService extends ChangeNotifier {
     this.backoffPolicy = const RetryBackoffPolicy(),
     this.appVersion = '1.0.0+1',
     bool startPeriodicTimer = true,
-  })  : _db = db,
-        _prefs = prefs,
-        _readNetwork = readNetwork,
-        _transport = transport {
+  }) : _db = db,
+       _prefs = prefs,
+       _readNetwork = readNetwork,
+       _transport = transport {
     _deviceId = _loadOrCreateDeviceId();
     _sessionSplitter = SessionSplitter();
     if (startPeriodicTimer) {
@@ -227,6 +228,7 @@ class AnalyticsService extends ChangeNotifier {
   late final SessionSplitter _sessionSplitter;
   String _userId = 'anonymous';
   bool _isFlushing = false;
+  bool _disposed = false;
   Timer? _periodicTimer;
   Timer? _retryTimer;
 
@@ -272,10 +274,10 @@ class AnalyticsService extends ChangeNotifier {
     final rotated = _sessionSplitter.onForegrounded(DateTime.now());
     if (rotated) {
       unawaited(
-        track(
-          AnalyticsEventName.appOpen,
-          {'launch_type': 'warm', 'restored_session': false},
-        ),
+        track(AnalyticsEventName.appOpen, {
+          'launch_type': 'warm',
+          'restored_session': false,
+        }),
       );
     }
     unawaited(flushBatch());
@@ -329,11 +331,9 @@ class AnalyticsService extends ChangeNotifier {
   /// Cold-start backfill: resets any interrupted `sending` rows and flushes pending queue.
   Future<void> flushOnColdStart() async {
     final db = await _db.database;
-    await db.update(
-      'analytics_events',
-      {'status': 'pending'},
-      where: "status = 'sending'",
-    );
+    await db.update('analytics_events', {
+      'status': 'pending',
+    }, where: "status = 'sending'");
     await refreshStats();
     await flushBatch(forceIgnoreBackoff: true);
   }
@@ -341,11 +341,12 @@ class AnalyticsService extends ChangeNotifier {
   /// Retries dead-letter `failed` events manually from the Debug Panel.
   Future<void> retryFailedEvents() async {
     final db = await _db.database;
-    await db.update(
-      'analytics_events',
-      {'status': 'pending', 'retry_count': 0, 'next_retry_at': 0, 'last_error': null},
-      where: "status = 'failed'",
-    );
+    await db.update('analytics_events', {
+      'status': 'pending',
+      'retry_count': 0,
+      'next_retry_at': 0,
+      'last_error': null,
+    }, where: "status = 'failed'");
     await refreshStats();
     await flushBatch(forceIgnoreBackoff: true);
   }
@@ -386,6 +387,7 @@ class AnalyticsService extends ChangeNotifier {
       );
 
       final result = await _transport.uploadBatch(events);
+      if (_disposed || !db.isOpen) return null;
       _lastBatchResult = result;
 
       if (result.success) {
@@ -402,10 +404,7 @@ class AnalyticsService extends ChangeNotifier {
               // Offline cache: keep pending without consuming retry budget.
               await txn.update(
                 'analytics_events',
-                {
-                  'status': 'pending',
-                  'last_error': result.errorMessage,
-                },
+                {'status': 'pending', 'last_error': result.errorMessage},
                 where: 'event_id = ?',
                 whereArgs: [evt.eventId],
               );
@@ -461,7 +460,9 @@ class AnalyticsService extends ChangeNotifier {
   }
 
   Future<void> refreshStats() async {
+    if (_disposed) return;
     final db = await _db.database;
+    if (_disposed || !db.isOpen) return;
     final counts = await db.rawQuery(
       'SELECT status, COUNT(*) AS cnt FROM analytics_events GROUP BY status',
     );
@@ -487,6 +488,7 @@ class AnalyticsService extends ChangeNotifier {
       limit: 50,
     );
 
+    if (_disposed) return;
     _cachedStats = AnalyticsQueueStats(
       pendingCount: pending,
       sentCount: sent,
@@ -502,6 +504,7 @@ class AnalyticsService extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _periodicTimer?.cancel();
     _retryTimer?.cancel();
     super.dispose();
