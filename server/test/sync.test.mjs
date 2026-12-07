@@ -1,0 +1,223 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createAppServer } from '../src/index.mjs';
+
+async function startTestServer() {
+  const { server, db } = createAppServer({ dbPath: ':memory:' });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  return {
+    baseUrl,
+    close: () =>
+      new Promise((resolve) => {
+        server.close(() => {
+          db.close();
+          resolve();
+        });
+      }),
+  };
+}
+
+test('Auth register & login returns signed JWT token', async () => {
+  const srv = await startTestServer();
+  try {
+    const reg = await fetch(`${srv.baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'analyst@lexiread.app',
+        password: 'password123',
+        display_name: 'Data Analyst',
+      }),
+    });
+    assert.equal(reg.status, 201);
+    const regBody = await reg.json();
+    assert.equal(regBody.user.email, 'analyst@lexiread.app');
+    assert.equal(regBody.token.split('.').length, 3);
+
+    const login = await fetch(`${srv.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'analyst@lexiread.app',
+        password: 'password123',
+      }),
+    });
+    assert.equal(login.status, 200);
+    const loginBody = await login.json();
+    assert.equal(loginBody.user.id, regBody.user.id);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Sync push resolves reading_progress & vocabulary conflicts deterministically', async () => {
+  const srv = await startTestServer();
+  try {
+    // Device A pushes completed article with 300s read time
+    const pushA = await fetch(`${srv.baseUrl}/api/sync/push`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        user_id: 'usr_demo_lexiread',
+        reading_progress: [
+          {
+            user_id: 'usr_demo_lexiread',
+            article_id: 'art_tech_01',
+            progress_percent: 1.0,
+            scroll_offset: 900,
+            last_paragraph_index: 5,
+            is_completed: 1,
+            completed_at: 1700000100000,
+            total_read_seconds: 300,
+            version: 2,
+            updated_at: 1700000100000,
+          },
+        ],
+        vocabulary: [
+          {
+            id: 'voc_1',
+            user_id: 'usr_demo_lexiread',
+            word: 'pragmatic',
+            word_normalized: 'pragmatic',
+            phonetic: '/p/',
+            part_of_speech: 'adj.',
+            meaning_zh: '务实的',
+            meaning_en: 'practical',
+            example_sentence: 'example',
+            article_id: 'art_tech_01',
+            paragraph_index: 1,
+            context_sentence: 'ctx',
+            is_deleted: 0,
+            version: 1,
+            created_at: 1700000000000,
+            updated_at: 1700000050000,
+          },
+        ],
+      }),
+    });
+    assert.equal(pushA.status, 200);
+
+    // Device B (offline stale version 1, newer updated_at) pushes incomplete progress (180s)
+    // and soft-deletes 'pragmatic' with newer updated_at
+    const pushB = await fetch(`${srv.baseUrl}/api/sync/push`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        user_id: 'usr_demo_lexiread',
+        reading_progress: [
+          {
+            user_id: 'usr_demo_lexiread',
+            article_id: 'art_tech_01',
+            progress_percent: 0.4,
+            scroll_offset: 320,
+            last_paragraph_index: 2,
+            is_completed: 0,
+            completed_at: null,
+            total_read_seconds: 180,
+            version: 1,
+            updated_at: 1700000200000,
+          },
+        ],
+        vocabulary: [
+          {
+            id: 'voc_1',
+            user_id: 'usr_demo_lexiread',
+            word: 'pragmatic',
+            word_normalized: 'pragmatic',
+            phonetic: '/p/',
+            part_of_speech: 'adj.',
+            meaning_zh: '务实的',
+            meaning_en: 'practical',
+            example_sentence: 'example',
+            article_id: 'art_tech_01',
+            paragraph_index: 1,
+            context_sentence: 'ctx',
+            is_deleted: 1,
+            deleted_at: 1700000200000,
+            version: 1,
+            created_at: 1700000000000,
+            updated_at: 1700000200000,
+          },
+        ],
+      }),
+    });
+    const pushBBody = await pushB.json();
+    assert.equal(pushB.status, 200);
+    assert.equal(pushBBody.conflicts_resolved, 2);
+
+    const pull = await fetch(
+      `${srv.baseUrl}/api/sync/pull?user_id=usr_demo_lexiread`,
+    );
+    const pullBody = await pull.json();
+    const prog = pullBody.reading_progress[0];
+    // Hybrid merge: completion stays true, total_read_seconds never regresses (max 300), version bumped to 3
+    assert.equal(prog.is_completed, 1);
+    assert.equal(prog.total_read_seconds, 300);
+    assert.equal(prog.progress_percent, 1.0);
+    assert.equal(prog.version, 3);
+
+    // Tombstone LWW wins because Device B had newer updated_at
+    const vocab = pullBody.vocabulary[0];
+    assert.equal(vocab.is_deleted, 1);
+    assert.equal(vocab.version, 2);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Analytics batch endpoint enforces strict event_id idempotency', async () => {
+  const srv = await startTestServer();
+  try {
+    const batch = {
+      events: [
+        {
+          event_id: 'evt_dedup_001',
+          event_name: 'article_open',
+          user_id: 'u1',
+          device_id: 'd1',
+          session_id: 's1',
+          app_version: '1.0.0',
+          platform: 'ios',
+          network_type: 'wifi',
+          ts: Date.now(),
+          payload: { article_id: 'art_tech_01' },
+        },
+        {
+          event_id: 'evt_dedup_002',
+          event_name: 'read_duration',
+          user_id: 'u1',
+          device_id: 'd1',
+          session_id: 's1',
+          app_version: '1.0.0',
+          platform: 'ios',
+          network_type: 'wifi',
+          ts: Date.now(),
+          payload: { article_id: 'art_tech_01', duration_ms: 15000 },
+        },
+      ],
+    };
+
+    const r1 = await fetch(`${srv.baseUrl}/api/analytics/batch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(batch),
+    });
+    const b1 = await r1.json();
+    assert.equal(b1.accepted, 2);
+    assert.equal(b1.duplicates, 0);
+
+    // Re-send exact same batch (simulating client retry after dropped ACK)
+    const r2 = await fetch(`${srv.baseUrl}/api/analytics/batch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(batch),
+    });
+    const b2 = await r2.json();
+    assert.equal(b2.accepted, 0);
+    assert.equal(b2.duplicates, 2);
+  } finally {
+    await srv.close();
+  }
+});

@@ -165,15 +165,16 @@ class ArticleRepository {
 
     final clampedPercent =
         isCompletedNow ? 1.0 : progressPercent.clamp(0.0, 1.0);
-    final nextTotalSec = (existing?.totalReadSeconds ?? 0) + math.max(0, addReadSeconds);
+    final nextTotalSec =
+        (existing?.totalReadSeconds ?? 0) + math.max<int>(0, addReadSeconds);
     final nextVersion = (existing?.version ?? 0) + 1;
 
     final updated = ReadingProgress(
       userId: userId,
       articleId: articleId,
       progressPercent: clampedPercent,
-      scrollOffset: math.max(0.0, scrollOffset),
-      lastParagraphIndex: math.max(0, lastParagraphIndex),
+      scrollOffset: math.max<double>(0.0, scrollOffset),
+      lastParagraphIndex: math.max<int>(0, lastParagraphIndex),
       isCompleted: isCompletedNow,
       completedAt: existing?.completedAt ?? (isCompletedNow ? now : null),
       totalReadSeconds: nextTotalSec,

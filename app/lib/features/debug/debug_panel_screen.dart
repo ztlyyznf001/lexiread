@@ -1,0 +1,506 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../app/providers.dart';
+import '../../app/theme.dart';
+import '../../core/db/models.dart';
+import '../../core/network/network_state.dart';
+
+/// Live Debug & Verification Panel:
+/// - Toggle Simulated Airplane Mode & Server 503 Outage (for exponential backoff testing)
+/// - Switch between Pure Client Mock Mode and Optional Local Node.js Sync Server
+/// - Inspect real-time Frame Timing metrics (FPS, Build/Raster P95, Jank %, Cold Start)
+/// - Inspect SQLite `analytics_events` queue, last upload batch receipt, and JSON payloads
+class DebugPanelScreen extends ConsumerStatefulWidget {
+  const DebugPanelScreen({super.key});
+
+  @override
+  ConsumerState<DebugPanelScreen> createState() => _DebugPanelScreenState();
+}
+
+class _DebugPanelScreenState extends ConsumerState<DebugPanelScreen> {
+  late final TextEditingController _urlCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _urlCtrl = TextEditingController(
+      text: ref.read(networkProvider).serverBaseUrl,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(analyticsServiceProvider).refreshStats();
+      ref.read(syncEngineProvider).refreshPendingCount();
+    });
+  }
+
+  @override
+  void dispose() {
+    _urlCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final prefs = ref.watch(readerPreferencesProvider);
+    final palette = LexiPalette.ofMode(prefs.themeMode);
+    final net = ref.watch(networkProvider);
+    final netCtrl = ref.read(networkProvider.notifier);
+    final analytics = ref.watch(analyticsServiceProvider);
+    final syncEngine = ref.watch(syncEngineProvider);
+    final perf = ref.watch(performanceMonitorProvider);
+    final auth = ref.watch(authProvider);
+
+    final q = analytics.stats;
+    final fps = perf.snapshot;
+    final lastBatch = q.lastBatchResult;
+    final lastSync = syncEngine.lastResult;
+
+    return Scaffold(
+      backgroundColor: palette.background,
+      appBar: AppBar(
+        title: const Text('埋点、离线与性能调试面板'),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
+        children: [
+          // 1. Offline & Sync Controls
+          _card(
+            palette,
+            title: '网络状态与同步通道控制',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SwitchListTile.adaptive(
+                  key: const Key('debug_airplane_switch'),
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    '模拟飞行模式（纯离线测试）',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: palette.inkPrimary,
+                    ),
+                  ),
+                  subtitle: Text(
+                    net.isOffline
+                        ? '已断开上报与远端同步 · 读写全量走本地 SQLite'
+                        : '当前网络：${net.effectiveNetworkType}',
+                    style: TextStyle(fontSize: 12, color: palette.inkMuted),
+                  ),
+                  value: net.simulatedAirplaneMode,
+                  activeTrackColor: palette.warning,
+                  onChanged: (v) async {
+                    await netCtrl.setSimulatedAirplaneMode(v);
+                    if (!v) {
+                      await analytics.flushBatch(forceIgnoreBackoff: true);
+                    }
+                  },
+                ),
+                SwitchListTile.adaptive(
+                  key: const Key('debug_failure_switch'),
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    '模拟服务端 503 故障（验证退避重试）',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: palette.inkPrimary,
+                    ),
+                  ),
+                  subtitle: Text(
+                    '开启后上报将按 2s→4s→8s→16s→32s (±20% jitter) 退避',
+                    style: TextStyle(fontSize: 12, color: palette.inkMuted),
+                  ),
+                  value: net.simulateServerFailure,
+                  activeTrackColor: palette.danger,
+                  onChanged: (v) => netCtrl.setSimulateServerFailure(v),
+                ),
+                const SizedBox(height: 8),
+                SegmentedButton<SyncTransportMode>(
+                  segments: const [
+                    ButtonSegment(
+                      value: SyncTransportMode.mock,
+                      label: Text('纯客户端 Mock'),
+                    ),
+                    ButtonSegment(
+                      value: SyncTransportMode.localServer,
+                      label: Text('本地 Node 后端'),
+                    ),
+                  ],
+                  selected: {net.transportMode},
+                  onSelectionChanged: (sel) {
+                    netCtrl.setTransportMode(sel.first);
+                  },
+                ),
+                if (net.transportMode == SyncTransportMode.localServer) ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _urlCtrl,
+                          style: const TextStyle(fontSize: 13),
+                          decoration: const InputDecoration(
+                            labelText: '本地后端地址',
+                            hintText: 'http://127.0.0.1:8787',
+                            isDense: true,
+                          ),
+                          onSubmitted: netCtrl.setServerBaseUrl,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton(
+                        onPressed: () async {
+                          await netCtrl.setServerBaseUrl(_urlCtrl.text);
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('后端地址已更新')),
+                            );
+                          }
+                        },
+                        child: const Text('保存'),
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        key: const Key('debug_sync_now_btn'),
+                        onPressed: syncEngine.isSyncing
+                            ? null
+                            : () async {
+                                final uid = auth.user?.id;
+                                if (uid == null) return;
+                                final res = await syncEngine.syncNow(
+                                  userId: uid,
+                                  accessToken: auth.user?.accessToken,
+                                );
+                                if (context.mounted && res.message != null) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text(res.message!)),
+                                  );
+                                }
+                              },
+                        icon: const Icon(Icons.sync_rounded, size: 18),
+                        label: Text(
+                          '同步 Outbox (${syncEngine.pendingOutboxCount})',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (lastSync != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    '最近同步：${lastSync.message ?? lastSync.mode}',
+                    style: TextStyle(fontSize: 12, color: palette.inkSecondary),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // 2. Real-time Frame Timing & Startup Performance Evidence
+          _card(
+            palette,
+            title: '渲染帧率与性能证据（SchedulerBinding）',
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    _metricTile('估算帧率', '${fps.estimatedFps.toStringAsFixed(1)} fps',
+                        palette.success, palette),
+                    const SizedBox(width: 8),
+                    _metricTile('P95 总耗时', '${fps.p95TotalMs.toStringAsFixed(1)} ms',
+                        palette.inkPrimary, palette),
+                    const SizedBox(width: 8),
+                    _metricTile('掉帧率', '${fps.jankRatePercent.toStringAsFixed(1)}%',
+                        fps.jankRatePercent < 5 ? palette.success : palette.warning, palette),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    _metricTile('Build P95', '${fps.p95BuildMs.toStringAsFixed(1)} ms',
+                        palette.inkSecondary, palette),
+                    const SizedBox(width: 8),
+                    _metricTile('Raster P95', '${fps.p95RasterMs.toStringAsFixed(1)} ms',
+                        palette.inkSecondary, palette),
+                    const SizedBox(width: 8),
+                    _metricTile('冷启动', '${fps.coldStartMs} ms',
+                        palette.accent, palette),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    '采样窗口：最近 ${fps.sampleCount} 帧（帧预算 16.67ms @ 60Hz / 8.33ms @ 120Hz）',
+                    style: TextStyle(fontSize: 11.5, color: palette.inkMuted),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // 3. Analytics Queue & Upload Receipt
+          _card(
+            palette,
+            title: '本地 SQLite 埋点上报队列',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'session_id: ${q.sessionId}\ndevice_id:  ${q.deviceId}',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontFamily: 'Courier',
+                    color: palette.inkSecondary,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    _metricTile('待上报', '${q.pendingCount}', palette.warning, palette),
+                    const SizedBox(width: 8),
+                    _metricTile('已送达', '${q.sentCount}', palette.success, palette),
+                    const SizedBox(width: 8),
+                    _metricTile('死信失败', '${q.failedCount}', palette.danger, palette),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        key: const Key('debug_flush_btn'),
+                        onPressed: () async {
+                          final res = await analytics.flushBatch(
+                            forceIgnoreBackoff: true,
+                          );
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  res == null
+                                      ? '当前没有待上报事件'
+                                      : res.success
+                                          ? '批量上报成功：送达 ${res.acceptedCount} 条（去重 ${res.duplicateCount}）'
+                                          : '上报失败：${res.errorMessage}',
+                                ),
+                              ),
+                            );
+                          }
+                        },
+                        icon: const Icon(Icons.cloud_upload_outlined, size: 18),
+                        label: const Text('立即批量上报'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: palette.accent,
+                        ),
+                      ),
+                    ),
+                    if (q.failedCount > 0) ...[
+                      const SizedBox(width: 8),
+                      OutlinedButton(
+                        onPressed: () => analytics.retryFailedEvents(),
+                        child: const Text('重推失败'),
+                      ),
+                    ],
+                  ],
+                ),
+                if (lastBatch != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(11),
+                    decoration: BoxDecoration(
+                      color: palette.background,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: palette.border),
+                    ),
+                    child: Text(
+                      '最近批次 [${lastBatch.transportLabel}] · '
+                      '${lastBatch.success ? "SUCCESS" : "FAILED"}\n'
+                      '尝试 ${lastBatch.attemptedCount} · 接收 ${lastBatch.acceptedCount} · '
+                      '幂等去重 ${lastBatch.duplicateCount} · ${lastBatch.latencyMs}ms'
+                      '${lastBatch.errorMessage != null ? "\nError: ${lastBatch.errorMessage}" : ""}',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontFamily: 'Courier',
+                        color: lastBatch.success
+                            ? palette.success
+                            : palette.danger,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // 4. Recent 50 Analytics Events Inspector
+          _card(
+            palette,
+            title: '最近埋点事件明细（最新 ${q.recentEvents.length} 条）',
+            child: Column(
+              children: q.recentEvents
+                  .map((evt) => _EventTile(event: evt, palette: palette))
+                  .toList(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _card(
+    LexiPalette palette, {
+    required String title,
+    required Widget child,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: palette.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: palette.inkPrimary,
+            ),
+          ),
+          const SizedBox(height: 12),
+          child,
+        ],
+      ),
+    );
+  }
+
+  Widget _metricTile(
+    String label,
+    String value,
+    Color valueColor,
+    LexiPalette palette,
+  ) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        decoration: BoxDecoration(
+          color: palette.background,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: palette.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: TextStyle(fontSize: 11, color: palette.inkMuted)),
+            const SizedBox(height: 3),
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                color: valueColor,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EventTile extends StatelessWidget {
+  const _EventTile({required this.event, required this.palette});
+
+  final AnalyticsEventRecord event;
+  final LexiPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    final dt = DateTime.fromMillisecondsSinceEpoch(event.ts);
+    final timeStr =
+        '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}:${dt.second.toString().padLeft(2, '0')}';
+
+    Color badgeColor = palette.warning;
+    if (event.status == 'sent') badgeColor = palette.success;
+    if (event.status == 'failed') badgeColor = palette.danger;
+
+    return ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      childrenPadding: const EdgeInsets.only(bottom: 10),
+      title: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: badgeColor.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(
+              event.status,
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                color: badgeColor,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              event.eventName,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                fontFamily: 'Courier',
+                color: palette.inkPrimary,
+              ),
+            ),
+          ),
+          Text(
+            timeStr,
+            style: TextStyle(fontSize: 11, color: palette.inkMuted),
+          ),
+        ],
+      ),
+      subtitle: Text(
+        '${event.networkType} · retry=${event.retryCount} · ${event.eventId.substring(0, 12)}',
+        style: TextStyle(fontSize: 11, color: palette.inkMuted),
+      ),
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: palette.background,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: SelectableText(
+            const JsonEncoder.withIndent('  ').convert(event.toUploadJson()),
+            style: TextStyle(
+              fontSize: 11,
+              fontFamily: 'Courier',
+              color: palette.inkSecondary,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
