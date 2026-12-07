@@ -1,0 +1,509 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite/sqflite.dart';
+import 'package:uuid/uuid.dart';
+
+import '../db/app_database.dart';
+import '../db/models.dart';
+import '../network/network_state.dart';
+import 'analytics_rules.dart';
+import 'analytics_schema.dart';
+
+class BatchUploadResult {
+  const BatchUploadResult({
+    required this.success,
+    required this.attemptedCount,
+    required this.acceptedCount,
+    required this.duplicateCount,
+    required this.latencyMs,
+    required this.timestamp,
+    required this.transportLabel,
+    this.errorMessage,
+  });
+
+  final bool success;
+  final int attemptedCount;
+  final int acceptedCount;
+  final int duplicateCount;
+  final int latencyMs;
+  final DateTime timestamp;
+  final String transportLabel;
+  final String? errorMessage;
+}
+
+class AnalyticsQueueStats {
+  const AnalyticsQueueStats({
+    this.pendingCount = 0,
+    this.sentCount = 0,
+    this.failedCount = 0,
+    this.recentEvents = const [],
+    this.lastBatchResult,
+    this.sessionId = '',
+    this.deviceId = '',
+    this.nextRetryAtMs,
+  });
+
+  final int pendingCount;
+  final int sentCount;
+  final int failedCount;
+  final List<AnalyticsEventRecord> recentEvents;
+  final BatchUploadResult? lastBatchResult;
+  final String sessionId;
+  final String deviceId;
+  final int? nextRetryAtMs;
+}
+
+/// Abstract batch transport supporting both local Mock simulation and optional Node server.
+abstract class AnalyticsTransport {
+  Future<BatchUploadResult> uploadBatch(List<AnalyticsEventRecord> events);
+}
+
+class AdaptiveAnalyticsTransport implements AnalyticsTransport {
+  AdaptiveAnalyticsTransport({
+    required NetworkConfigState Function() readNetwork,
+    http.Client? httpClient,
+  })  : _readNetwork = readNetwork,
+        _http = httpClient ?? http.Client();
+
+  final NetworkConfigState Function() _readNetwork;
+  final http.Client _http;
+  final Set<String> _mockServerSeenIds = {};
+
+  @override
+  Future<BatchUploadResult> uploadBatch(
+      List<AnalyticsEventRecord> events) async {
+    final net = _readNetwork();
+    final sw = Stopwatch()..start();
+
+    if (net.isOffline) {
+      sw.stop();
+      return BatchUploadResult(
+        success: false,
+        attemptedCount: events.length,
+        acceptedCount: 0,
+        duplicateCount: 0,
+        latencyMs: sw.elapsedMilliseconds,
+        timestamp: DateTime.now(),
+        transportLabel: 'offline',
+        errorMessage: 'Network offline — events cached locally in SQLite',
+      );
+    }
+
+    if (net.simulateServerFailure) {
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      sw.stop();
+      return BatchUploadResult(
+        success: false,
+        attemptedCount: events.length,
+        acceptedCount: 0,
+        duplicateCount: 0,
+        latencyMs: sw.elapsedMilliseconds,
+        timestamp: DateTime.now(),
+        transportLabel: net.transportMode.key,
+        errorMessage: 'HTTP 503 Simulated Collector Outage (Backoff active)',
+      );
+    }
+
+    if (net.transportMode == SyncTransportMode.localServer) {
+      try {
+        final resp = await _http
+            .post(
+              Uri.parse('${net.serverBaseUrl}/api/analytics/batch'),
+              headers: {'Content-Type': 'application/json'},
+              body: jsonEncode({
+                'events': events.map((e) => e.toUploadJson()).toList(),
+              }),
+            )
+            .timeout(const Duration(seconds: 5));
+        sw.stop();
+        if (resp.statusCode >= 200 && resp.statusCode < 300) {
+          final body = jsonDecode(resp.body) as Map<String, dynamic>;
+          return BatchUploadResult(
+            success: true,
+            attemptedCount: events.length,
+            acceptedCount: (body['accepted'] as int?) ?? events.length,
+            duplicateCount: (body['duplicates'] as int?) ?? 0,
+            latencyMs: sw.elapsedMilliseconds,
+            timestamp: DateTime.now(),
+            transportLabel: 'local_server',
+          );
+        }
+        return BatchUploadResult(
+          success: false,
+          attemptedCount: events.length,
+          acceptedCount: 0,
+          duplicateCount: 0,
+          latencyMs: sw.elapsedMilliseconds,
+          timestamp: DateTime.now(),
+          transportLabel: 'local_server',
+          errorMessage: 'HTTP ${resp.statusCode}: ${resp.body}',
+        );
+      } catch (e) {
+        sw.stop();
+        return BatchUploadResult(
+          success: false,
+          attemptedCount: events.length,
+          acceptedCount: 0,
+          duplicateCount: 0,
+          latencyMs: sw.elapsedMilliseconds,
+          timestamp: DateTime.now(),
+          transportLabel: 'local_server',
+          errorMessage: 'Server unreachable: $e',
+        );
+      }
+    }
+
+    // Default Mock collector with idempotent `event_id` deduplication
+    await Future<void>.delayed(const Duration(milliseconds: 90));
+    int accepted = 0;
+    int duplicates = 0;
+    for (final evt in events) {
+      if (_mockServerSeenIds.add(evt.eventId)) {
+        accepted++;
+      } else {
+        duplicates++;
+      }
+    }
+    sw.stop();
+    return BatchUploadResult(
+      success: true,
+      attemptedCount: events.length,
+      acceptedCount: accepted,
+      duplicateCount: duplicates,
+      latencyMs: sw.elapsedMilliseconds,
+      timestamp: DateTime.now(),
+      transportLabel: 'mock_collector',
+    );
+  }
+}
+
+/// Offline-first Analytics SDK:
+/// - Strict schema validation
+/// - Non-blocking SQLite persistence (`event_id` PK deduplication)
+/// - Batch upload at >= 10 events or every 15s + cold-start / reconnect backfill
+/// - Exponential backoff (2s..32s with ±20% jitter, max 5 retries)
+class AnalyticsService extends ChangeNotifier {
+  AnalyticsService({
+    required AppDatabase db,
+    required SharedPreferences prefs,
+    required NetworkConfigState Function() readNetwork,
+    required AnalyticsTransport transport,
+    this.batchSize = 10,
+    this.flushInterval = const Duration(seconds: 15),
+    this.backoffPolicy = const RetryBackoffPolicy(),
+    this.appVersion = '1.0.0+1',
+    bool startPeriodicTimer = true,
+  })  : _db = db,
+        _prefs = prefs,
+        _readNetwork = readNetwork,
+        _transport = transport {
+    _deviceId = _loadOrCreateDeviceId();
+    _sessionSplitter = SessionSplitter();
+    if (startPeriodicTimer) {
+      _periodicTimer = Timer.periodic(flushInterval, (_) {
+        unawaited(flushBatch());
+      });
+    }
+  }
+
+  static const _kDeviceIdKey = 'lexi_analytics_device_id';
+
+  final AppDatabase _db;
+  final SharedPreferences _prefs;
+  final NetworkConfigState Function() _readNetwork;
+  final AnalyticsTransport _transport;
+  final int batchSize;
+  final Duration flushInterval;
+  final RetryBackoffPolicy backoffPolicy;
+  final String appVersion;
+
+  final _uuid = const Uuid();
+  late final String _deviceId;
+  late final SessionSplitter _sessionSplitter;
+  String _userId = 'anonymous';
+  bool _isFlushing = false;
+  Timer? _periodicTimer;
+  Timer? _retryTimer;
+
+  BatchUploadResult? _lastBatchResult;
+  AnalyticsQueueStats _cachedStats = const AnalyticsQueueStats();
+
+  String get deviceId => _deviceId;
+  String get sessionId => _sessionSplitter.sessionId;
+  AnalyticsQueueStats get stats => _cachedStats;
+  BatchUploadResult? get lastBatchResult => _lastBatchResult;
+
+  String _loadOrCreateDeviceId() {
+    final existing = _prefs.getString(_kDeviceIdKey);
+    if (existing != null && existing.isNotEmpty) return existing;
+    final generated = 'dev_${_uuid.v4().substring(0, 12)}';
+    unawaited(_prefs.setString(_kDeviceIdKey, generated));
+    return generated;
+  }
+
+  String get _platformName {
+    if (kIsWeb) return 'web';
+    if (Platform.isIOS) return 'ios';
+    if (Platform.isAndroid) return 'android';
+    if (Platform.isMacOS) return 'macos';
+    return 'other';
+  }
+
+  void setUserId(String? userId) {
+    final next = (userId == null || userId.isEmpty) ? 'anonymous' : userId;
+    if (next != _userId) {
+      _userId = next;
+      _sessionSplitter.onUserSwitched(DateTime.now());
+      notifyListeners();
+    }
+  }
+
+  void onAppBackgrounded() {
+    _sessionSplitter.onBackgrounded(DateTime.now());
+    unawaited(flushBatch(forceIgnoreBackoff: false));
+  }
+
+  void onAppForegrounded() {
+    final rotated = _sessionSplitter.onForegrounded(DateTime.now());
+    if (rotated) {
+      unawaited(
+        track(
+          AnalyticsEventName.appOpen,
+          {'launch_type': 'warm', 'restored_session': false},
+        ),
+      );
+    }
+    unawaited(flushBatch());
+  }
+
+  /// Tracks an event non-blockingly into SQLite queue with schema validation.
+  Future<AnalyticsEventRecord> track(
+    AnalyticsEventName event,
+    Map<String, dynamic> payload, {
+    String? customEventId,
+    DateTime? timestamp,
+  }) async {
+    final validationErrors = AnalyticsSchemaRegistry.validate(event, payload);
+    assert(validationErrors.isEmpty, validationErrors.join('; '));
+
+    final now = timestamp ?? DateTime.now();
+    final net = _readNetwork();
+    final record = AnalyticsEventRecord(
+      eventId: customEventId ?? 'evt_${_uuid.v4()}',
+      eventName: event.wireName,
+      userId: _userId,
+      deviceId: _deviceId,
+      sessionId: _sessionSplitter.sessionId,
+      appVersion: appVersion,
+      platform: _platformName,
+      networkType: net.effectiveNetworkType,
+      ts: now.millisecondsSinceEpoch,
+      payload: payload,
+      status: 'pending',
+      retryCount: 0,
+      nextRetryAt: 0,
+      createdAt: now.millisecondsSinceEpoch,
+    );
+
+    final db = await _db.database;
+    await db.insert(
+      'analytics_events',
+      record.toDb(),
+      conflictAlgorithm: ConflictAlgorithm.ignore,
+    );
+
+    await refreshStats();
+
+    if (_cachedStats.pendingCount >= batchSize && !net.isOffline) {
+      unawaited(flushBatch());
+    }
+
+    return record;
+  }
+
+  /// Cold-start backfill: resets any interrupted `sending` rows and flushes pending queue.
+  Future<void> flushOnColdStart() async {
+    final db = await _db.database;
+    await db.update(
+      'analytics_events',
+      {'status': 'pending'},
+      where: "status = 'sending'",
+    );
+    await refreshStats();
+    await flushBatch(forceIgnoreBackoff: true);
+  }
+
+  /// Retries dead-letter `failed` events manually from the Debug Panel.
+  Future<void> retryFailedEvents() async {
+    final db = await _db.database;
+    await db.update(
+      'analytics_events',
+      {'status': 'pending', 'retry_count': 0, 'next_retry_at': 0, 'last_error': null},
+      where: "status = 'failed'",
+    );
+    await refreshStats();
+    await flushBatch(forceIgnoreBackoff: true);
+  }
+
+  /// Uploads up to [batchSize] eligible pending events with exponential backoff.
+  Future<BatchUploadResult?> flushBatch({
+    bool forceIgnoreBackoff = false,
+    DateTime? nowOverride,
+  }) async {
+    if (_isFlushing) return null;
+    _isFlushing = true;
+
+    try {
+      final db = await _db.database;
+      final nowMs = (nowOverride ?? DateTime.now()).millisecondsSinceEpoch;
+      final rows = await db.query(
+        'analytics_events',
+        where: forceIgnoreBackoff
+            ? "status = 'pending'"
+            : "status = 'pending' AND next_retry_at <= ?",
+        whereArgs: forceIgnoreBackoff ? null : [nowMs],
+        orderBy: 'ts ASC',
+        limit: batchSize,
+      );
+
+      if (rows.isEmpty) {
+        await refreshStats();
+        return null;
+      }
+
+      final events = rows.map(AnalyticsEventRecord.fromDb).toList();
+      final ids = events.map((e) => e.eventId).toList();
+      final placeholders = List.filled(ids.length, '?').join(',');
+
+      await db.rawUpdate(
+        "UPDATE analytics_events SET status = 'sending' WHERE event_id IN ($placeholders)",
+        ids,
+      );
+
+      final result = await _transport.uploadBatch(events);
+      _lastBatchResult = result;
+
+      if (result.success) {
+        await db.rawUpdate(
+          "UPDATE analytics_events SET status = 'sent', last_error = NULL WHERE event_id IN ($placeholders)",
+          ids,
+        );
+      } else {
+        final isOffline = _readNetwork().isOffline;
+        int? soonestRetryMs;
+        await db.transaction((txn) async {
+          for (final evt in events) {
+            if (isOffline) {
+              // Offline cache: keep pending without consuming retry budget.
+              await txn.update(
+                'analytics_events',
+                {
+                  'status': 'pending',
+                  'last_error': result.errorMessage,
+                },
+                where: 'event_id = ?',
+                whereArgs: [evt.eventId],
+              );
+            } else {
+              final nextRetryCount = evt.retryCount + 1;
+              if (nextRetryCount > backoffPolicy.maxRetries) {
+                await txn.update(
+                  'analytics_events',
+                  {
+                    'status': 'failed',
+                    'retry_count': nextRetryCount,
+                    'last_error': result.errorMessage,
+                  },
+                  where: 'event_id = ?',
+                  whereArgs: [evt.eventId],
+                );
+              } else {
+                final delay = backoffPolicy.computeDelay(nextRetryCount);
+                final retryAt = nowMs + delay.inMilliseconds;
+                if (soonestRetryMs == null || retryAt < soonestRetryMs!) {
+                  soonestRetryMs = retryAt;
+                }
+                await txn.update(
+                  'analytics_events',
+                  {
+                    'status': 'pending',
+                    'retry_count': nextRetryCount,
+                    'next_retry_at': retryAt,
+                    'last_error': result.errorMessage,
+                  },
+                  where: 'event_id = ?',
+                  whereArgs: [evt.eventId],
+                );
+              }
+            }
+          }
+        });
+
+        if (soonestRetryMs != null && !isOffline) {
+          final waitMs = (soonestRetryMs! - nowMs).clamp(500, 35000);
+          _retryTimer?.cancel();
+          _retryTimer = Timer(Duration(milliseconds: waitMs), () {
+            unawaited(flushBatch());
+          });
+        }
+      }
+
+      await refreshStats();
+      return result;
+    } finally {
+      _isFlushing = false;
+    }
+  }
+
+  Future<void> refreshStats() async {
+    final db = await _db.database;
+    final counts = await db.rawQuery(
+      'SELECT status, COUNT(*) AS cnt FROM analytics_events GROUP BY status',
+    );
+    int pending = 0;
+    int sent = 0;
+    int failed = 0;
+    for (final row in counts) {
+      final status = row['status'] as String;
+      final cnt = (row['cnt'] as int?) ?? 0;
+      if (status == 'pending' || status == 'sending') pending += cnt;
+      if (status == 'sent') sent += cnt;
+      if (status == 'failed') failed += cnt;
+    }
+
+    final retryRow = await db.rawQuery(
+      "SELECT MIN(next_retry_at) AS next_at FROM analytics_events WHERE status = 'pending' AND next_retry_at > 0",
+    );
+    final nextRetry = retryRow.first['next_at'] as int?;
+
+    final recentRows = await db.query(
+      'analytics_events',
+      orderBy: 'ts DESC',
+      limit: 50,
+    );
+
+    _cachedStats = AnalyticsQueueStats(
+      pendingCount: pending,
+      sentCount: sent,
+      failedCount: failed,
+      recentEvents: recentRows.map(AnalyticsEventRecord.fromDb).toList(),
+      lastBatchResult: _lastBatchResult,
+      sessionId: _sessionSplitter.sessionId,
+      deviceId: _deviceId,
+      nextRetryAtMs: nextRetry,
+    );
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _periodicTimer?.cancel();
+    _retryTimer?.cancel();
+    super.dispose();
+  }
+}
