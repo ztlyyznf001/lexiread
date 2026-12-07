@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/analytics/analytics_schema.dart';
 import '../core/widgets/elastic_tab_bar.dart';
+import '../core/widgets/interactive_hero_route.dart';
 import '../features/articles/article_list_screen.dart';
 import '../features/insights/insights_screen.dart';
 import '../features/vocabulary/vocabulary_screen.dart';
@@ -93,26 +94,28 @@ class _HomeShellState extends ConsumerState<HomeShell>
     final vocabCount = ref.watch(vocabularyProvider).items.length;
     final palette = LexiPalette.ofMode(prefs.themeMode);
 
-    return Scaffold(
-      backgroundColor: palette.background,
-      body: IndexedStack(
-        index: _tabIndex,
-        children: [
-          const ArticleListScreen(),
-          const VocabularyScreen(),
-          // Rebuild Insights cleanly when selected so latest reading stats appear immediately
-          if (_tabIndex == 2)
-            InsightsScreen(key: ValueKey('insights_$_tabIndex'))
-          else
-            const SizedBox.shrink(),
-        ],
-      ),
-      bottomNavigationBar: ElasticBottomNavBar(
-        items: _navItems,
-        currentIndex: _tabIndex,
-        palette: palette,
-        badgeCount: vocabCount,
-        onTap: _switchTab,
+    return RouteParallaxUnderlay(
+      child: Scaffold(
+        backgroundColor: palette.background,
+        body: IndexedStack(
+          index: _tabIndex,
+          children: [
+            ArticleListScreen(isTabActive: _tabIndex == 0),
+            const VocabularyScreen(),
+            // Rebuild Insights cleanly when selected so latest reading stats appear immediately
+            if (_tabIndex == 2)
+              InsightsScreen(key: ValueKey('insights_$_tabIndex'))
+            else
+              const SizedBox.shrink(),
+          ],
+        ),
+        bottomNavigationBar: ElasticBottomNavBar(
+          items: _navItems,
+          currentIndex: _tabIndex,
+          palette: palette,
+          badgeCount: vocabCount,
+          onTap: _switchTab,
+        ),
       ),
     );
   }

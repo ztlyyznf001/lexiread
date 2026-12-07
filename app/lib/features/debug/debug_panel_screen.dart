@@ -7,6 +7,7 @@ import '../../app/providers.dart';
 import '../../app/theme.dart';
 import '../../core/db/models.dart';
 import '../../core/network/network_state.dart';
+import '../insights/insights_repository.dart';
 
 /// Live Debug & Verification Panel:
 /// - Toggle Simulated Airplane Mode & Server 503 Outage (for exponential backoff testing)
@@ -22,6 +23,8 @@ class DebugPanelScreen extends ConsumerStatefulWidget {
 
 class _DebugPanelScreenState extends ConsumerState<DebugPanelScreen> {
   late final TextEditingController _urlCtrl;
+  List<SqlReportTable> _sqlReports = const [];
+  bool _runningSql = false;
 
   @override
   void initState() {
@@ -32,7 +35,27 @@ class _DebugPanelScreenState extends ConsumerState<DebugPanelScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(analyticsServiceProvider).refreshStats();
       ref.read(syncEngineProvider).refreshPendingCount();
+      _runSqlReports();
     });
+  }
+
+  Future<void> _runSqlReports() async {
+    if (_runningSql) return;
+    setState(() => _runningSql = true);
+    try {
+      await ref.read(analyticsServiceProvider).flushWriteBuffer();
+      final reports = await ref
+          .read(insightsRepositoryProvider)
+          .runLiveSqlReports();
+      if (mounted) {
+        setState(() {
+          _sqlReports = reports;
+          _runningSql = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _runningSql = false);
+    }
   }
 
   @override
@@ -51,6 +74,11 @@ class _DebugPanelScreenState extends ConsumerState<DebugPanelScreen> {
     final syncEngine = ref.watch(syncEngineProvider);
     final perf = ref.watch(performanceMonitorProvider);
     final auth = ref.watch(authProvider);
+    final authRepo = ref.read(authRepositoryProvider);
+    final activeUid = auth.user?.id ?? '';
+    final syncCursor = activeUid.isEmpty
+        ? 0
+        : syncEngine.lastSyncTimestamp(activeUid);
 
     final q = analytics.stats;
     final fps = perf.snapshot;
@@ -199,6 +227,15 @@ class _DebugPanelScreenState extends ConsumerState<DebugPanelScreen> {
                     style: TextStyle(fontSize: 12, color: palette.inkSecondary),
                   ),
                 ],
+                const SizedBox(height: 8),
+                Text(
+                  'Token 安全存储：${authRepo.tokenStorageBackend} · 增量游标 since=$syncCursor',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontFamily: 'Courier',
+                    color: palette.inkMuted,
+                  ),
+                ),
               ],
             ),
           ),
@@ -385,7 +422,48 @@ class _DebugPanelScreenState extends ConsumerState<DebugPanelScreen> {
           ),
           const SizedBox(height: 14),
 
-          // 4. Recent 50 Analytics Events Inspector
+          // 4. Live On-Device SQL Analytics Runner (mirrors analytics/queries.sql)
+          _card(
+            palette,
+            title: '实时执行 3 条分析 SQL 报表（本地 SQLite）',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '直连端侧 analytics_events 实时执行与 analytics/queries.sql 同构的分析 SQL',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: palette.inkSecondary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
+                      key: const Key('debug_run_sql_btn'),
+                      onPressed: _runningSql ? null : _runSqlReports,
+                      icon: _runningSql
+                          ? const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.play_arrow_rounded, size: 17),
+                      label: const Text('刷新报表'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                for (final report in _sqlReports)
+                  _SqlReportBlock(report: report, palette: palette),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // 5. Recent 50 Analytics Events Inspector
           _card(
             palette,
             title: '最近埋点事件明细（最新 ${q.recentEvents.length} 条）',
@@ -547,6 +625,104 @@ class _EventTile extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _SqlReportBlock extends StatelessWidget {
+  const _SqlReportBlock({required this.report, required this.palette});
+
+  final SqlReportTable report;
+  final LexiPalette palette;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: palette.background,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: palette.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  report.title,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: palette.inkPrimary,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: palette.success.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  '${report.queryMs.toStringAsFixed(2)} ms',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    fontFamily: 'Courier',
+                    color: palette.success,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 3),
+          Text(
+            report.subtitle,
+            style: TextStyle(fontSize: 11.5, color: palette.inkMuted),
+          ),
+          const SizedBox(height: 8),
+          if (report.rows.isEmpty)
+            Text(
+              '暂无匹配样本（阅读/查词/完读文章后点击「刷新报表」即可生成数据）',
+              style: TextStyle(fontSize: 11.5, color: palette.inkMuted),
+            )
+          else
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: DataTable(
+                headingRowHeight: 30,
+                dataRowMinHeight: 28,
+                dataRowMaxHeight: 32,
+                columnSpacing: 16,
+                horizontalMargin: 6,
+                headingTextStyle: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  fontFamily: 'Courier',
+                  color: palette.inkPrimary,
+                ),
+                dataTextStyle: TextStyle(
+                  fontSize: 11.5,
+                  fontFamily: 'Courier',
+                  color: palette.inkSecondary,
+                ),
+                columns: report.columns
+                    .map((col) => DataColumn(label: Text(col)))
+                    .toList(),
+                rows: report.rows
+                    .map(
+                      (row) => DataRow(
+                        cells: row.map((v) => DataCell(Text(v))).toList(),
+                      ),
+                    )
+                    .toList(),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

@@ -412,7 +412,8 @@ class AnalyticsService extends ChangeNotifier {
     }
   }
 
-  /// Cold-start backfill: resets any interrupted `sending` rows and flushes pending queue.
+  /// Cold-start backfill: resets any interrupted `sending` rows, enforces queue
+  /// retention limits (30d sent TTL & FIFO maxPending cap), and flushes pending queue.
   Future<void> flushOnColdStart() async {
     await flushWriteBuffer();
     final db = await _db.database;
@@ -420,8 +421,61 @@ class AnalyticsService extends ChangeNotifier {
     await db.update('analytics_events', {
       'status': 'pending',
     }, where: "status = 'sending'");
+    await pruneQueue();
     await refreshStats();
     await flushBatch(forceIgnoreBackoff: true);
+  }
+
+  /// Bounds local SQLite storage growth:
+  /// 1. Deletes `sent` events older than [sentRetention] (default 30 days).
+  /// 2. If `pending` queue exceeds [maxPending] (default 5,000), FIFO-evicts the
+  ///    oldest excess records so offline users never hit unbounded disk growth.
+  Future<({int prunedSent, int prunedPending})> pruneQueue({
+    int maxPending = 5000,
+    Duration sentRetention = const Duration(days: 30),
+    DateTime? nowOverride,
+  }) async {
+    await flushWriteBuffer();
+    final db = await _db.database;
+    if (_disposed || !db.isOpen) {
+      return (prunedSent: 0, prunedPending: 0);
+    }
+
+    final nowMs = (nowOverride ?? DateTime.now()).millisecondsSinceEpoch;
+    final cutoffMs = nowMs - sentRetention.inMilliseconds;
+
+    final prunedSent = await db.delete(
+      'analytics_events',
+      where: "status = 'sent' AND created_at < ?",
+      whereArgs: [cutoffMs],
+    );
+
+    int prunedPending = 0;
+    final cntRows = await db.rawQuery(
+      "SELECT COUNT(*) AS cnt FROM analytics_events WHERE status = 'pending'",
+    );
+    final pendingCnt = (cntRows.first['cnt'] as int?) ?? 0;
+    if (pendingCnt > maxPending) {
+      final overflow = pendingCnt - maxPending;
+      prunedPending = await db.rawDelete(
+        '''
+        DELETE FROM analytics_events
+        WHERE event_id IN (
+          SELECT event_id FROM analytics_events
+          WHERE status = 'pending'
+          ORDER BY ts ASC
+          LIMIT ?
+        )
+        ''',
+        [overflow],
+      );
+    }
+
+    if (prunedSent > 0 || prunedPending > 0) {
+      _db.bumpRevision();
+      await refreshStats();
+    }
+    return (prunedSent: prunedSent, prunedPending: prunedPending);
   }
 
   /// Retries dead-letter `failed` events manually from the Debug Panel.
@@ -603,12 +657,42 @@ class AnalyticsService extends ChangeNotifier {
     }
   }
 
+  Future<void> _persistRemainingOnDispose(
+    List<AnalyticsEventRecord> remaining,
+  ) async {
+    if (remaining.isEmpty) return;
+    try {
+      final db = await _db.database;
+      if (!db.isOpen) return;
+      await db.transaction((txn) async {
+        final batch = txn.batch();
+        for (final rec in remaining) {
+          batch.insert(
+            'analytics_events',
+            rec.toDb(),
+            conflictAlgorithm: ConflictAlgorithm.ignore,
+          );
+        }
+        await batch.commit(noResult: true);
+      });
+    } catch (_) {
+      // Database may already be closed during test/app teardown.
+    }
+  }
+
   @override
   void dispose() {
+    final remaining = _writeBuffer.isEmpty
+        ? const <AnalyticsEventRecord>[]
+        : List<AnalyticsEventRecord>.of(_writeBuffer);
+    _writeBuffer.clear();
     _disposed = true;
     _writeFlushTimer?.cancel();
     _periodicTimer?.cancel();
     _retryTimer?.cancel();
+    if (remaining.isNotEmpty) {
+      unawaited(_persistRemainingOnDispose(remaining));
+    }
     super.dispose();
   }
 }

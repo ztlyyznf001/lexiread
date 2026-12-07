@@ -15,9 +15,12 @@ import '../../core/widgets/progress_widgets.dart';
 import '../../core/widgets/shimmer_skeleton.dart';
 import '../debug/debug_panel_screen.dart';
 import '../reader/reader_screen.dart';
+import 'article_search_screen.dart';
 
 class ArticleListScreen extends ConsumerStatefulWidget {
-  const ArticleListScreen({super.key});
+  const ArticleListScreen({super.key, this.isTabActive = true});
+
+  final bool isTabActive;
 
   @override
   ConsumerState<ArticleListScreen> createState() => _ArticleListScreenState();
@@ -42,10 +45,28 @@ class _ArticleListScreenState extends ConsumerState<ArticleListScreen> {
           .loadInitial(showBriefSkeleton: false);
       _scheduleExposureProbe();
     });
-    _exposureCheckTimer = Timer.periodic(
-      const Duration(milliseconds: 250),
-      (_) => _evaluateVisibleCards(),
-    );
+    _syncExposureTimer();
+  }
+
+  @override
+  void didUpdateWidget(covariant ArticleListScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isTabActive != widget.isTabActive) {
+      _syncExposureTimer();
+    }
+  }
+
+  void _syncExposureTimer() {
+    if (widget.isTabActive) {
+      _exposureCheckTimer ??= Timer.periodic(
+        const Duration(milliseconds: 250),
+        (_) => _evaluateVisibleCards(),
+      );
+      _scheduleExposureProbe();
+    } else {
+      _exposureCheckTimer?.cancel();
+      _exposureCheckTimer = null;
+    }
   }
 
   @override
@@ -76,7 +97,7 @@ class _ArticleListScreenState extends ConsumerState<ArticleListScreen> {
   }
 
   void _evaluateVisibleCards() {
-    if (!mounted) return;
+    if (!mounted || !widget.isTabActive) return;
     final listState = ref.read(articleListProvider);
     if (listState.isInitialLoading || listState.items.isEmpty) return;
 
@@ -175,7 +196,10 @@ class _ArticleListScreenState extends ConsumerState<ArticleListScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
+                        Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 4,
                           children: [
                             Text(
                               'LexiRead',
@@ -186,7 +210,6 @@ class _ArticleListScreenState extends ConsumerState<ArticleListScreen> {
                                 color: palette.inkPrimary,
                               ),
                             ),
-                            const SizedBox(width: 8),
                             Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 7,
@@ -229,6 +252,8 @@ class _ArticleListScreenState extends ConsumerState<ArticleListScreen> {
                         const SizedBox(height: 2),
                         Text(
                           'Hi, ${auth.user?.displayName ?? 'Reader'} · 每日精选双语精读',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 12.5,
                             color: palette.inkMuted,
@@ -237,10 +262,41 @@ class _ArticleListScreenState extends ConsumerState<ArticleListScreen> {
                       ],
                     ),
                   ),
+                  const SizedBox(width: 8),
+                  // FTS5 Full-Text Search button
+                  IconButton(
+                    key: const Key('open_search_btn'),
+                    tooltip: '全文搜索（SQLite FTS5）',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const ArticleSearchScreen(),
+                        ),
+                      );
+                    },
+                    icon: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: palette.surface,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: palette.border),
+                      ),
+                      child: Icon(
+                        Icons.search_rounded,
+                        size: 19,
+                        color: palette.inkPrimary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
                   // Quick Debug / Offline Simulation button
                   IconButton(
                     key: const Key('open_debug_panel_btn'),
                     tooltip: '埋点与离线调试面板',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
                     onPressed: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(

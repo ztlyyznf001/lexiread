@@ -1,6 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:lexiread/core/analytics/analytics_rules.dart';
 import 'package:lexiread/core/analytics/analytics_schema.dart';
 import 'package:lexiread/core/analytics/analytics_service.dart';
@@ -8,7 +11,9 @@ import 'package:lexiread/core/db/app_database.dart';
 import 'package:lexiread/core/db/models.dart';
 import 'package:lexiread/core/network/network_state.dart';
 import 'package:lexiread/core/sync/conflict_resolver.dart';
+import 'package:lexiread/core/sync/sync_engine.dart';
 import 'package:lexiread/features/auth/token_service.dart';
+import 'package:lexiread/features/insights/insights_repository.dart';
 import 'package:lexiread/features/vocabulary/dictionary_service.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -289,6 +294,238 @@ void main() {
         expect(okRes?.acceptedCount, 1);
         expect(service.stats.pendingCount, 0);
         expect(service.stats.sentCount, 1);
+
+        service.dispose();
+        await appDb.close();
+      },
+    );
+
+    test(
+      'pruneQueue deletes expired sent rows and FIFO-caps pending queue overflow',
+      () async {
+        final prefs = await SharedPreferences.getInstance();
+        final appDb = AppDatabase(
+          customDbPath: p.join(tempDir.path, 'prune.db'),
+          customFactory: databaseFactoryFfi,
+        );
+        final service = AnalyticsService(
+          db: appDb,
+          prefs: prefs,
+          readNetwork: () =>
+              const NetworkConfigState(simulatedAirplaneMode: true),
+          transport: _StubTransport(),
+          startPeriodicTimer: false,
+        );
+
+        final now = DateTime(2026, 12, 7, 12, 0);
+        final oldSentTs = now
+            .subtract(const Duration(days: 40))
+            .millisecondsSinceEpoch;
+        final recentSentTs = now
+            .subtract(const Duration(days: 5))
+            .millisecondsSinceEpoch;
+
+        final db = await appDb.database;
+        // Insert 1 expired sent row and 1 recent sent row
+        await db.insert('analytics_events', {
+          'event_id': 'evt_old_sent',
+          'event_name': 'page_view',
+          'user_id': 'u1',
+          'device_id': 'd1',
+          'session_id': 's1',
+          'app_version': '1.0.0',
+          'platform': 'ios',
+          'network_type': 'wifi',
+          'ts': oldSentTs,
+          'payload_json': '{"page_name":"article_list"}',
+          'status': 'sent',
+          'retry_count': 0,
+          'next_retry_at': 0,
+          'created_at': oldSentTs,
+        });
+        await db.insert('analytics_events', {
+          'event_id': 'evt_recent_sent',
+          'event_name': 'page_view',
+          'user_id': 'u1',
+          'device_id': 'd1',
+          'session_id': 's1',
+          'app_version': '1.0.0',
+          'platform': 'ios',
+          'network_type': 'wifi',
+          'ts': recentSentTs,
+          'payload_json': '{"page_name":"article_list"}',
+          'status': 'sent',
+          'retry_count': 0,
+          'next_retry_at': 0,
+          'created_at': recentSentTs,
+        });
+
+        // Insert 5 pending events -> cap at maxPending = 3 should FIFO-evict 2 oldest
+        for (int i = 0; i < 5; i++) {
+          await service.track(
+            AnalyticsEventName.pageView,
+            {'page_name': 'p_$i'},
+            customEventId: 'evt_pend_$i',
+            timestamp: now.add(Duration(seconds: i)),
+          );
+        }
+
+        final pruned = await service.pruneQueue(
+          maxPending: 3,
+          sentRetention: const Duration(days: 30),
+          nowOverride: now,
+        );
+        expect(pruned.prunedSent, 1);
+        expect(pruned.prunedPending, 2);
+        expect(service.stats.sentCount, 1);
+        expect(service.stats.pendingCount, 3);
+
+        // Verify the 3 newest pending rows survived FIFO eviction
+        final remainingPending = await db.query(
+          'analytics_events',
+          where: "status = 'pending'",
+          orderBy: 'ts ASC',
+        );
+        expect(remainingPending.map((r) => r['event_id']).toList(), [
+          'evt_pend_2',
+          'evt_pend_3',
+          'evt_pend_4',
+        ]);
+
+        service.dispose();
+        await appDb.close();
+      },
+    );
+
+    test(
+      'SyncEngine persists incremental since cursor and attaches Bearer JWT',
+      () async {
+        final prefs = await SharedPreferences.getInstance();
+        final appDb = AppDatabase(
+          customDbPath: p.join(tempDir.path, 'sync_cursor.db'),
+          customFactory: databaseFactoryFfi,
+        );
+        final pullSinceValues = <String?>[];
+        final authHeaders = <String?>[];
+        int serverClock = 1796600001000;
+
+        final mockClient = MockClient((request) async {
+          authHeaders.add(request.headers['Authorization']);
+          if (request.url.path == '/api/sync/push') {
+            return http.Response(
+              jsonEncode({
+                'ok': true,
+                'conflicts_resolved': 0,
+                'server_ts': serverClock,
+              }),
+              200,
+            );
+          }
+          if (request.url.path == '/api/sync/pull') {
+            pullSinceValues.add(request.url.queryParameters['since']);
+            serverClock += 5000;
+            return http.Response(
+              jsonEncode({
+                'user_id': 'u_sync',
+                'reading_progress': [],
+                'vocabulary': [],
+                'server_ts': serverClock,
+              }),
+              200,
+            );
+          }
+          return http.Response('Not Found', 404);
+        });
+
+        final engine = SyncEngine(
+          db: appDb,
+          prefs: prefs,
+          readNetwork: () => const NetworkConfigState(
+            simulatedAirplaneMode: false,
+            transportMode: SyncTransportMode.localServer,
+          ),
+          httpClient: mockClient,
+        );
+
+        final r1 = await engine.syncNow(
+          userId: 'u_sync',
+          accessToken: 'jwt_token_demo',
+        );
+        expect(r1.success, isTrue);
+        expect(pullSinceValues.first, '0');
+        expect(engine.lastSyncTimestamp('u_sync'), 1796600006000);
+
+        final r2 = await engine.syncNow(
+          userId: 'u_sync',
+          accessToken: 'jwt_token_demo',
+        );
+        expect(r2.success, isTrue);
+        expect(pullSinceValues.last, '1796600006000');
+        expect(authHeaders.every((h) => h == 'Bearer jwt_token_demo'), isTrue);
+
+        await appDb.close();
+      },
+    );
+
+    test(
+      'InsightsRepository.runLiveSqlReports executes all 3 analytical queries',
+      () async {
+        final prefs = await SharedPreferences.getInstance();
+        final appDb = AppDatabase(
+          customDbPath: p.join(tempDir.path, 'live_sql.db'),
+          customFactory: databaseFactoryFfi,
+        );
+        final service = AnalyticsService(
+          db: appDb,
+          prefs: prefs,
+          readNetwork: () =>
+              const NetworkConfigState(simulatedAirplaneMode: true),
+          transport: _StubTransport(),
+          startPeriodicTimer: false,
+        );
+
+        await service.track(AnalyticsEventName.articleListExpose, {
+          'article_id': 'art_tech_01',
+          'category': 'tech',
+          'difficulty': 'B2',
+          'position': 0,
+          'visible_ratio': 0.9,
+          'dwell_ms': 600,
+        });
+        await service.track(AnalyticsEventName.articleOpen, {
+          'article_id': 'art_tech_01',
+          'category': 'tech',
+          'difficulty': 'B2',
+          'source': 'list',
+          'is_offline_hit': true,
+        });
+        await service.track(AnalyticsEventName.readDuration, {
+          'article_id': 'art_tech_01',
+          'duration_ms': 45000,
+          'max_scroll_depth': 1.0,
+          'current_depth': 1.0,
+        });
+        await service.track(AnalyticsEventName.wordLookup, {
+          'article_id': 'art_tech_01',
+          'word': 'pragmatic',
+          'paragraph_index': 0,
+          'dict_source': 'bundled',
+        });
+        await service.track(AnalyticsEventName.articleFinish, {
+          'article_id': 'art_tech_01',
+          'total_read_seconds': 45,
+          'word_collected_count': 1,
+        });
+        await service.flushWriteBuffer();
+
+        final insightsRepo = InsightsRepository(db: appDb);
+        final reports = await insightsRepo.runLiveSqlReports();
+        expect(reports.length, 3);
+        expect(reports[0].rows, isNotEmpty);
+        expect(reports[1].rows, isNotEmpty);
+        expect(reports[2].rows, isNotEmpty);
+        expect(reports[1].columns, contains('finish_rate_pct'));
+        expect(reports[2].columns, contains('offline_hit_pct'));
 
         service.dispose();
         await appDb.close();

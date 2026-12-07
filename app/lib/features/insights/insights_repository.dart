@@ -50,6 +50,24 @@ class CategoryProgressStat {
   final int finishedArticles;
 }
 
+class SqlReportTable {
+  const SqlReportTable({
+    required this.title,
+    required this.subtitle,
+    required this.sql,
+    required this.columns,
+    required this.rows,
+    required this.queryMs,
+  });
+
+  final String title;
+  final String subtitle;
+  final String sql;
+  final List<String> columns;
+  final List<List<String>> rows;
+  final double queryMs;
+}
+
 class InsightsSnapshot {
   const InsightsSnapshot({
     this.streakDays = 1,
@@ -238,5 +256,150 @@ class InsightsRepository {
     _cachedRevision = _db.dataRevision;
     _cachedSnapshot = snapshot;
     return snapshot;
+  }
+
+  /// Executes the exact 3 analytical SQL queries from `analytics/queries.sql`
+  /// directly against the live on-device SQLite `analytics_events` table.
+  Future<List<SqlReportTable>> runLiveSqlReports() async {
+    final db = await _db.database;
+    final specs = <({String title, String subtitle, String sql})>[
+      (
+        title: 'Query 1 · 近 7 日阅读时长与活跃会话',
+        subtitle: '基于 read_duration 事件按自然日聚合有效阅读分钟数与去重 session 数',
+        sql: r'''
+SELECT
+  date(ts / 1000, 'unixepoch', 'localtime') AS read_date,
+  COUNT(DISTINCT session_id) AS active_sessions,
+  COUNT(*) AS read_heartbeats,
+  ROUND(SUM(CAST(json_extract(payload_json, '$.duration_ms') AS REAL)) / 60000.0, 2) AS total_read_minutes,
+  ROUND(AVG(CAST(json_extract(payload_json, '$.duration_ms') AS REAL)) / 1000.0, 1) AS avg_segment_seconds
+FROM analytics_events
+WHERE event_name = 'read_duration'
+  AND ts >= (strftime('%s', 'now', '-7 days') * 1000)
+GROUP BY read_date
+ORDER BY read_date ASC
+''',
+      ),
+      (
+        title: 'Query 2 · 曝光 → 打开 → 完读转化漏斗（按分类）',
+        subtitle:
+            '按 (category, article_id) 去重计算点击率 open_ctr_pct 与完读率 finish_rate_pct',
+        sql: r'''
+WITH exposed AS (
+  SELECT
+    json_extract(payload_json, '$.category') AS category,
+    json_extract(payload_json, '$.article_id') AS article_id
+  FROM analytics_events
+  WHERE event_name = 'article_list_expose'
+  GROUP BY category, article_id
+),
+opened AS (
+  SELECT
+    json_extract(payload_json, '$.category') AS category,
+    json_extract(payload_json, '$.article_id') AS article_id
+  FROM analytics_events
+  WHERE event_name = 'article_open'
+  GROUP BY category, article_id
+),
+finished AS (
+  SELECT o.category, f.article_id
+  FROM (
+    SELECT DISTINCT json_extract(payload_json, '$.article_id') AS article_id
+    FROM analytics_events
+    WHERE event_name = 'article_finish'
+  ) f
+  JOIN opened o ON o.article_id = f.article_id
+)
+SELECT
+  COALESCE(e.category, o.category, 'unknown') AS category,
+  COUNT(DISTINCT e.article_id) AS exposed_articles,
+  COUNT(DISTINCT o.article_id) AS opened_articles,
+  COUNT(DISTINCT f.article_id) AS finished_articles,
+  ROUND(
+    CASE WHEN COUNT(DISTINCT e.article_id) = 0 THEN 0
+         ELSE 100.0 * COUNT(DISTINCT o.article_id) / COUNT(DISTINCT e.article_id)
+    END, 1
+  ) AS open_ctr_pct,
+  ROUND(
+    CASE WHEN COUNT(DISTINCT o.article_id) = 0 THEN 0
+         ELSE 100.0 * COUNT(DISTINCT f.article_id) / COUNT(DISTINCT o.article_id)
+    END, 1
+  ) AS finish_rate_pct
+FROM exposed e
+LEFT JOIN opened o ON o.article_id = e.article_id
+LEFT JOIN finished f ON f.article_id = o.article_id
+GROUP BY COALESCE(e.category, o.category, 'unknown')
+ORDER BY exposed_articles DESC
+''',
+      ),
+      (
+        title: 'Query 3 · 离线命中率 & 难度与查词密度关联',
+        subtitle: '按 CEFR 难度分层对比离线缓存命中率、单次查词密度与完读篇数',
+        sql: r'''
+WITH opens AS (
+  SELECT
+    json_extract(payload_json, '$.article_id') AS article_id,
+    json_extract(payload_json, '$.difficulty') AS difficulty,
+    CAST(json_extract(payload_json, '$.is_offline_hit') AS INTEGER) AS is_offline_hit
+  FROM analytics_events
+  WHERE event_name = 'article_open'
+),
+lookups AS (
+  SELECT
+    json_extract(payload_json, '$.article_id') AS article_id,
+    COUNT(*) AS lookup_cnt
+  FROM analytics_events
+  WHERE event_name = 'word_lookup'
+  GROUP BY article_id
+),
+finishes AS (
+  SELECT DISTINCT json_extract(payload_json, '$.article_id') AS article_id
+  FROM analytics_events
+  WHERE event_name = 'article_finish'
+)
+SELECT
+  o.difficulty,
+  COUNT(*) AS total_opens,
+  ROUND(100.0 * SUM(o.is_offline_hit) / COUNT(*), 1) AS offline_hit_pct,
+  ROUND(AVG(COALESCE(l.lookup_cnt, 0)), 2) AS avg_lookups_per_open,
+  COUNT(DISTINCT f.article_id) AS finished_articles
+FROM opens o
+LEFT JOIN lookups l ON l.article_id = o.article_id
+LEFT JOIN finishes f ON f.article_id = o.article_id
+GROUP BY o.difficulty
+ORDER BY o.difficulty ASC
+''',
+      ),
+    ];
+
+    final reports = <SqlReportTable>[];
+    for (final spec in specs) {
+      final sw = Stopwatch()..start();
+      final rawRows = await db.rawQuery(spec.sql);
+      sw.stop();
+
+      final columns = rawRows.isEmpty
+          ? const <String>[]
+          : rawRows.first.keys.toList(growable: false);
+      final rows = rawRows
+          .map(
+            (r) => columns
+                .map((c) => r[c] == null ? '-' : '${r[c]}')
+                .toList(growable: false),
+          )
+          .toList(growable: false);
+
+      reports.add(
+        SqlReportTable(
+          title: spec.title,
+          subtitle: spec.subtitle,
+          sql: spec.sql.trim(),
+          columns: columns,
+          rows: rows,
+          queryMs: sw.elapsedMicroseconds / 1000.0,
+        ),
+      );
+    }
+    return reports;
   }
 }

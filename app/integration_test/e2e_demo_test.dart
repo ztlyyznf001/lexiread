@@ -32,6 +32,18 @@ void main() {
 
     expect(find.byKey(const Key('cat_tab_tech')), findsOneWidget);
 
+    // 1b. Verify Offline FTS5 Search & History screen end-to-end
+    await tester.tap(find.byKey(const Key('open_search_btn')));
+    await _pause(tester, 600);
+    await tester.enterText(
+      find.byKey(const Key('search_input_field')),
+      'telemetry',
+    );
+    await _pause(tester, 500);
+    expect(find.byKey(const Key('search_hit_art_tech_05')), findsOneWidget);
+    await tester.pageBack();
+    await _pause(tester, 500);
+
     // 2. Enable Simulated Airplane Mode in Debug Panel to verify offline closure
     await tester.tap(find.byKey(const Key('open_debug_panel_btn')));
     await _pause(tester, 700);
@@ -97,6 +109,15 @@ void main() {
       // ignore: avoid_print
       print('>>> SNAPSHOT:02_reader_word_lookup');
       await _pause(tester, 500);
+
+      // Trigger native iOS AVSpeechSynthesizer offline TTS pronunciation
+      if (find
+          .byKey(const Key('lookup_speak_word_btn'))
+          .evaluate()
+          .isNotEmpty) {
+        await tester.tap(find.byKey(const Key('lookup_speak_word_btn')));
+        await _pause(tester, 350);
+      }
 
       // Tap collect button to trigger Elastic Scale Bounce + Burst Ring
       await tester.tap(find.byKey(const Key('lookup_collect_button')));
@@ -207,6 +228,18 @@ void main() {
     // ignore: avoid_print
     print('>>> SNAPSHOT:06_debug_panel_fps');
     await _pause(tester, 600);
+
+    // Verify in-app live SQL Analytics Runner executes cleanly on device
+    final sqlBtn = find.byKey(const Key('debug_run_sql_btn'));
+    await tester.scrollUntilVisible(
+      sqlBtn,
+      260,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await _pause(tester, 300);
+    expect(sqlBtn, findsOneWidget);
+    await tester.tap(sqlBtn);
+    await _pause(tester, 500);
 
     // Log measured FPS & Cold Start evidence from live PerformanceMonitor
     final container = ProviderScope.containerOf(
