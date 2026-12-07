@@ -28,6 +28,7 @@ server/data/*.db-wal
 server/data/*.db-shm
 server/node_modules/
 
-# Temporary logs / recordings
+# Temporary logs / recordings / local packaged artifacts
 *.log
 tmp/
+dist/

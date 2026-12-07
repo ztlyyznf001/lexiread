@@ -276,6 +276,7 @@ class AnalyticsService extends ChangeNotifier {
     if (Platform.isIOS) return 'ios';
     if (Platform.isAndroid) return 'android';
     if (Platform.isMacOS) return 'macos';
+    if (Platform.operatingSystem == 'ohos') return 'ohos';
     return 'other';
   }
 

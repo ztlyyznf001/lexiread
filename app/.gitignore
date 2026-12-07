@@ -43,3 +43,12 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# HarmonyOS temporary override & build outputs
+pubspec_overrides.yaml
+ohos/oh_modules/
+ohos/entry/oh_modules/
+ohos/entry/build/
+ohos/build/
+ohos/.hvigor/
+ohos/har/

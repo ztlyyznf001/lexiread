@@ -1,0 +1,18 @@
+# OpenHarmony / HarmonyOS native plugin overrides used during `flutter build hap`.
+# Applied automatically by `scripts/build_ohos_hap.sh` so iOS/Android/Linux CI stays clean.
+dependency_overrides:
+  sqflite:
+    git:
+      url: "https://gitcode.com/openharmony-sig/flutter_sqflite.git"
+      path: "sqflite"
+      ref: "br_v2.4.2_ohos"
+  shared_preferences:
+    git:
+      url: "https://gitcode.com/openharmony-tpc/flutter_packages.git"
+      path: "packages/shared_preferences/shared_preferences"
+      ref: "br_shared_preferences-v2.5.4_ohos"
+  connectivity_plus:
+    git:
+      url: "https://gitcode.com/openharmony-sig/flutter_plus_plugins.git"
+      path: "packages/connectivity_plus/connectivity_plus"
+      ref: "br_connectivity_plus-v6.1.0_ohos"

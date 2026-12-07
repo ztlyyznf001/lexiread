@@ -442,7 +442,19 @@ CREATE TABLE IF NOT EXISTS article_ai_enrichments (
 1. **签名管理**：通过 `keytool` 生成 Upload Keystore（`.jks`），密钥路径与密码注入环境变量或 `android/key.properties`（已列入 `.gitignore`），在 `app/build.gradle.kts` 配置 `signingConfigs.release` 与 R8 混淆压缩（`isMinifyEnabled = true`, `isShrinkResources = true`）。
 2. **产物格式**：Google Play 产出 AAB（`flutter build appbundle --release --obfuscate --split-debug-info=build/symbols`）并启用 Play App Signing；国内渠道（华为/小米/应用宝等）产出分 ABI APK（`flutter build apk --split-per-abi`），按需接入渠道标识与隐私合规弹窗初始化延迟。
 
-### 3. CI/CD 工程化
+### 3. HarmonyOS / OpenHarmony (`.hap`)
+仓库已内置完整的 HarmonyOS Stage 模型工程（[app/ohos/](app/ohos/)），包含：
+- **原生 ArkTS 通道**（[EntryAbility.ets](app/ohos/entry/src/main/ets/entryability/EntryAbility.ets)）：`com.lexiread/secure_storage`（`@kit.ArkData` 私有偏好仓）与 `com.lexiread/tts`（`@kit.CoreSpeechKit` 离线英语朗读），与 iOS/Android 能力对齐。
+- **鸿蒙适配插件覆盖**（[pubspec_overrides.ohos.yaml](app/ohos/pubspec_overrides.ohos.yaml)）：一键切换 `sqflite_ohos`、`shared_preferences_ohos` 与 `connectivity_plus`（`ohos` 实现），不污染 iOS/Android/CI。
+- **一键打包脚本**（[build_ohos_hap.sh](app/scripts/build_ohos_hap.sh)）：配合 OpenHarmony-SIG `oh-3.44.9-release` Flutter SDK 与 DevEco Studio（API 26）：
+  ```bash
+  cd app
+  FLUTTER_OHOS_HOME=/tmp/flutter_ohos ./scripts/build_ohos_hap.sh release
+  # 产物：app/ohos/entry/build/default/outputs/default/entry-default-unsigned.hap
+  ```
+- **真机签名**：使用 DevEco Studio 打开 `app/ohos` → `File -> Project Structure -> Signing Configs` 勾选 `Automatically generate signature`（或配置华为 AGC Release 证书），即可产出已签名 `entry-default-signed.hap` 并安装至鸿蒙真机/上架华为应用市场。
+
+### 4. CI/CD 工程化
 仓库已集成 [.github/workflows/ci.yml](.github/workflows/ci.yml)（3 个并行 Job，Actions v5），在每次 `push` / `pull_request` 自动执行：
 - **Flutter Lint, Format & Tests**：Dart 格式检查 (`dart format --set-exit-if-changed`) + 静态分析 (`flutter analyze --fatal-warnings`) + 全量单元/Widget/性能基准测试 (`flutter test`)
 - **Android Debug APK Build**：Java 17 + Flutter 3.44.4 真实编译 Android Kotlin 原生通道与 Gradle Debug APK (`flutter build apk --debug`)，保证双端可构建
