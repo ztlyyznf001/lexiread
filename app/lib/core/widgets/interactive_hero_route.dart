@@ -155,6 +155,7 @@ class InteractiveHeroPageRoute<T> extends PageRoute<T> {
           CurvedAnimation(
             parent: animation,
             curve: const Interval(0.0, 0.55, curve: Curves.easeOut),
+            reverseCurve: const Interval(0.15, 0.95, curve: Curves.easeOut),
           ),
         ),
         child: child,
@@ -165,7 +166,11 @@ class InteractiveHeroPageRoute<T> extends PageRoute<T> {
 
 /// Wraps an underlying page (e.g., [HomeShell]) so it subtly scales (`0.96 -> 1.0`)
 /// and shifts (`-14px -> 0`) 1:1 with any covering [InteractiveHeroPageRoute] push,
-/// pop, or interactive right-swipe back gesture. Zero-overhead pass-through when idle.
+/// pop, or interactive right-swipe back gesture.
+///
+/// Always keeps the exact same [Transform] node in the widget tree (using
+/// [Matrix4.identity] when idle) so Flutter NEVER unmounts/remounts the
+/// underlying page when a route finishes popping.
 class RouteParallaxUnderlay extends StatelessWidget {
   const RouteParallaxUnderlay({super.key, required this.child});
 
@@ -176,18 +181,18 @@ class RouteParallaxUnderlay extends StatelessWidget {
     return ValueListenableBuilder<double>(
       valueListenable: InteractiveHeroPageRoute.underlayDepth,
       builder: (context, depth, cachedChild) {
-        if (depth <= 0.001) {
-          return cachedChild!;
-        }
-        final scale = 1.0 - (depth * 0.04);
-        final dx = -14.0 * depth;
-        return Transform.translate(
-          offset: Offset(dx, 0),
-          child: Transform.scale(
-            scale: scale,
-            alignment: Alignment.center,
-            child: cachedChild,
-          ),
+        final isIdle = depth <= 0.001;
+        final scale = isIdle ? 1.0 : 1.0 - (depth * 0.04);
+        final dx = isIdle ? 0.0 : -14.0 * depth;
+        final matrix = isIdle
+            ? Matrix4.identity()
+            : (Matrix4.identity()
+                ..translateByDouble(dx, 0.0, 0.0, 1.0)
+                ..scaleByDouble(scale, scale, 1.0, 1.0));
+        return Transform(
+          alignment: Alignment.center,
+          transform: matrix,
+          child: cachedChild,
         );
       },
       child: child,
@@ -330,37 +335,43 @@ class _InteractiveSwipeBackWrapperState
         animation: _springCtrl,
         builder: (context, child) {
           final progress = _springCtrl.value.clamp(0.0, 1.0);
+          final isIdle = progress <= 0.0005;
           final width = MediaQuery.sizeOf(context).width;
-          final dx = progress * width * 0.92;
-          final scale = 1.0 - (progress * 0.065);
-          final radius = progress * 28.0;
+          final dx = isIdle ? 0.0 : progress * width * 0.92;
+          final scale = isIdle ? 1.0 : 1.0 - (progress * 0.065);
+          final radius = isIdle ? 0.0 : progress * 28.0;
+          final matrix = isIdle
+              ? Matrix4.identity()
+              : (Matrix4.identity()
+                  ..translateByDouble(dx, 0.0, 0.0, 1.0)
+                  ..scaleByDouble(scale, scale, 1.0, 1.0));
 
-          if (progress == 0.0) {
-            return child!;
-          }
-
-          return Transform.translate(
-            offset: Offset(dx, 0),
-            child: Transform.scale(
-              scale: scale,
-              alignment: Alignment.centerRight,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(radius),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(
-                        alpha: 0.24 * (1 - progress * 0.5),
-                      ),
-                      blurRadius: 28,
-                      offset: const Offset(-6, 0),
+          // Keep a stable widget-tree topology across idle <-> dragging states
+          // so ReaderScreen is never unmounted on drag start or spring cancel.
+          return Transform(
+            alignment: Alignment.centerRight,
+            transform: matrix,
+            child: DecoratedBox(
+              decoration: isIdle
+                  ? const BoxDecoration()
+                  : BoxDecoration(
+                      borderRadius: BorderRadius.circular(radius),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(
+                            alpha: 0.24 * (1 - progress * 0.5),
+                          ),
+                          blurRadius: 28,
+                          offset: const Offset(-6, 0),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(radius),
-                  child: child,
-                ),
+              child: ClipRRect(
+                clipBehavior: isIdle ? Clip.none : Clip.antiAlias,
+                borderRadius: isIdle
+                    ? BorderRadius.zero
+                    : BorderRadius.circular(radius),
+                child: child,
               ),
             ),
           );
@@ -369,6 +380,32 @@ class _InteractiveSwipeBackWrapperState
       ),
     );
   }
+}
+
+/// Shared Hero shuttle helper for cover artwork: smoothly interpolates top
+/// rounded corners (`20 <-> 0`) between feed card and full-bleed reader header.
+Widget articleCoverHeroShuttle(
+  BuildContext flightContext,
+  Animation<double> animation,
+  HeroFlightDirection flightDirection,
+  BuildContext fromHeroContext,
+  BuildContext toHeroContext,
+) {
+  final sourceHero = flightDirection == HeroFlightDirection.push
+      ? fromHeroContext.widget as Hero
+      : toHeroContext.widget as Hero;
+  final radiusTween = BorderRadiusTween(
+    begin: const BorderRadius.vertical(top: Radius.circular(20)),
+    end: BorderRadius.zero,
+  );
+  return AnimatedBuilder(
+    animation: animation,
+    builder: (context, child) {
+      final radius = radiusTween.evaluate(animation) ?? BorderRadius.zero;
+      return ClipRRect(borderRadius: radius, child: child);
+    },
+    child: sourceHero.child,
+  );
 }
 
 /// Shared Hero shuttle helper for headlines: prevents yellow underline flash and

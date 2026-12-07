@@ -8,6 +8,7 @@ import 'package:lexiread/core/analytics/analytics_service.dart';
 import 'package:lexiread/core/analytics/performance_monitor.dart';
 import 'package:lexiread/core/db/app_database.dart';
 import 'package:lexiread/core/network/network_state.dart';
+import 'package:lexiread/core/widgets/interactive_hero_route.dart';
 import 'package:lexiread/main.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -131,4 +132,113 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'RouteParallaxUnderlay & InteractiveHeroPageRoute never remount child state on pop or swipe cancel',
+    (WidgetTester tester) async {
+      int homeInitCount = 0;
+      int homeDisposeCount = 0;
+      int detailInitCount = 0;
+      int detailDisposeCount = 0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RouteParallaxUnderlay(
+            child: _MountProbe(
+              onInit: () => homeInitCount++,
+              onDispose: () => homeDisposeCount++,
+              child: Builder(
+                builder: (ctx) => Scaffold(
+                  body: Center(
+                    child: ElevatedButton(
+                      key: const Key('push_detail_btn'),
+                      onPressed: () {
+                        Navigator.of(ctx).push(
+                          InteractiveHeroPageRoute<void>(
+                            builder: (_) => _MountProbe(
+                              onInit: () => detailInitCount++,
+                              onDispose: () => detailDisposeCount++,
+                              child: Scaffold(
+                                body: Center(
+                                  child: ElevatedButton(
+                                    key: const Key('pop_detail_btn'),
+                                    onPressed: () => Navigator.of(ctx).pop(),
+                                    child: const Text('Back'),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                      child: const Text('Open'),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(homeInitCount, 1);
+      expect(homeDisposeCount, 0);
+
+      // Push InteractiveHeroPageRoute (underlayDepth 0 -> 1)
+      await tester.tap(find.byKey(const Key('push_detail_btn')));
+      await tester.pumpAndSettle();
+      expect(homeInitCount, 1);
+      expect(homeDisposeCount, 0);
+      expect(detailInitCount, 1);
+      expect(detailDisposeCount, 0);
+
+      // Start a right-swipe and release below commit threshold (spring cancel back to 0)
+      await tester.drag(
+        find.byKey(const Key('pop_detail_btn')),
+        const Offset(60, 0),
+      );
+      await tester.pumpAndSettle();
+      expect(detailInitCount, 1);
+      expect(detailDisposeCount, 0);
+
+      // Pop back to home (underlayDepth 1 -> 0): underlying home must NEVER remount
+      await tester.tap(find.byKey(const Key('pop_detail_btn')));
+      await tester.pumpAndSettle();
+      expect(homeInitCount, 1);
+      expect(homeDisposeCount, 0);
+      expect(detailDisposeCount, 1);
+    },
+  );
+}
+
+class _MountProbe extends StatefulWidget {
+  const _MountProbe({
+    required this.onInit,
+    required this.onDispose,
+    required this.child,
+  });
+
+  final VoidCallback onInit;
+  final VoidCallback onDispose;
+  final Widget child;
+
+  @override
+  State<_MountProbe> createState() => _MountProbeState();
+}
+
+class _MountProbeState extends State<_MountProbe> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onInit();
+  }
+
+  @override
+  void dispose() {
+    widget.onDispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

@@ -811,6 +811,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                           flexibleSpace: FlexibleSpaceBar(
                             background: Hero(
                               tag: 'article-cover-${article.id}',
+                              flightShuttleBuilder: articleCoverHeroShuttle,
                               child: Stack(
                                 fit: StackFit.expand,
                                 children: [

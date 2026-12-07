@@ -594,15 +594,17 @@ class _StaggerEntranceCardState extends State<_StaggerEntranceCard>
   late final AnimationController _ctrl;
   late final Animation<double> _fade;
   late final Animation<Offset> _slide;
+  late final bool _animateOnMount;
   Timer? _delayTimer;
 
   @override
   void initState() {
     super.initState();
+    _animateOnMount = widget.animate;
     _ctrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 380),
-      value: widget.animate ? 0.0 : 1.0,
+      value: _animateOnMount ? 0.0 : 1.0,
     );
     _fade = CurvedAnimation(parent: _ctrl, curve: Curves.easeOutCubic);
     _slide = Tween<Offset>(
@@ -610,7 +612,7 @@ class _StaggerEntranceCardState extends State<_StaggerEntranceCard>
       end: Offset.zero,
     ).animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeOutQuart));
 
-    if (widget.animate) {
+    if (_animateOnMount) {
       final delayMs = (widget.index * 45).clamp(0, 270);
       _delayTimer = Timer(Duration(milliseconds: delayMs), () {
         if (mounted) _ctrl.forward();
@@ -627,7 +629,9 @@ class _StaggerEntranceCardState extends State<_StaggerEntranceCard>
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.animate) return widget.child;
+    // Keep a stable widget tree topology across rebuilds so updating a single
+    // card's reading progress never unmounts AnimatedProgressRing or Hero.
+    if (!_animateOnMount) return widget.child;
     return FadeTransition(
       opacity: _fade,
       child: SlideTransition(position: _slide, child: widget.child),
@@ -678,10 +682,11 @@ class _ArticleFeedCard extends StatelessWidget {
             // Shared Element #1a: Cover image with Hero transition
             Stack(
               children: [
-                Hero(
-                  tag: 'article-cover-${article.id}',
-                  child: AspectRatio(
-                    aspectRatio: 16 / 8.6,
+                AspectRatio(
+                  aspectRatio: 16 / 8.6,
+                  child: Hero(
+                    tag: 'article-cover-${article.id}',
+                    flightShuttleBuilder: articleCoverHeroShuttle,
                     child: Image.asset(
                       article.coverAsset,
                       fit: BoxFit.cover,
