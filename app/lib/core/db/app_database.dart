@@ -70,6 +70,11 @@ class AppDatabase {
                 await txn.execute(sql);
               }
             }
+            if (version >= 3) {
+              for (final sql in kSchemaV3MigrationStatements) {
+                await txn.execute(sql);
+              }
+            }
           });
         },
         onUpgrade: (db, oldVersion, newVersion) async {
@@ -78,6 +83,12 @@ class AppDatabase {
               for (final sql in kSchemaV2MigrationStatements) {
                 await txn.execute(sql);
               }
+            }
+            if (oldVersion < 3 && newVersion >= 3) {
+              for (final sql in kSchemaV3MigrationStatements) {
+                await txn.execute(sql);
+              }
+              await _rebuildFtsIndexInTxn(txn);
             }
           });
         },
@@ -132,7 +143,22 @@ class AppDatabase {
           }, conflictAlgorithm: ConflictAlgorithm.ignore);
         }
         await batch.commit(noResult: true);
+        if (targetVersion >= 3) {
+          await _rebuildFtsIndexInTxn(txn);
+        }
       });
+    } else if (targetVersion >= 3) {
+      final ftsCount =
+          ((await db.rawQuery(
+                'SELECT COUNT(*) AS cnt FROM articles_fts',
+              )).first['cnt']
+              as int?) ??
+          0;
+      if (ftsCount == 0) {
+        await db.transaction((txn) async {
+          await _rebuildFtsIndexInTxn(txn);
+        });
+      }
     }
 
     // 2. Seed Demo Account (idempotent) so reviewers can 1-tap login offline
@@ -547,6 +573,27 @@ class AppDatabase {
       ],
     );
     _dataRevision++;
+  }
+
+  Future<void> _rebuildFtsIndexInTxn(Transaction txn) async {
+    await txn.execute('DELETE FROM articles_fts');
+    final rows = await txn.query(
+      'articles',
+      columns: ['id', 'title', 'subtitle', 'summary', 'paragraphs_json'],
+    );
+    final batch = txn.batch();
+    for (final row in rows) {
+      final raw = row['paragraphs_json'] as String;
+      final body = (jsonDecode(raw) as List<dynamic>).join(' ');
+      batch.insert('articles_fts', {
+        'article_id': row['id'] as String,
+        'title': row['title'] as String,
+        'subtitle': row['subtitle'] as String,
+        'summary': row['summary'] as String,
+        'body': body,
+      });
+    }
+    await batch.commit(noResult: true);
   }
 
   Future<void> close() async {

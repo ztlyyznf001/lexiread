@@ -1,11 +1,13 @@
 /// SQLite schema definitions and ordered versioned migrations.
 ///
-/// Current schema version is [kCurrentDbVersion] (v2):
+/// Current schema version is [kCurrentDbVersion] (v3):
 /// - v1: Core 6 tables (`users`, `articles`, `reading_progress`, `vocabulary`,
 ///       `analytics_events`, `sync_outbox`) + operational indexes.
 /// - v2: Adds `daily_reading_stats` rollup table + analytical composite indexes
 ///       for fast 7-day trend & funnel queries without full table scans.
-const int kCurrentDbVersion = 2;
+/// - v3: Adds `articles_fts` (SQLite FTS5 virtual table) for sub-millisecond
+///       offline full-text search + `search_history` table.
+const int kCurrentDbVersion = 3;
 
 const List<String> kSchemaV1Statements = [
   '''
@@ -137,4 +139,26 @@ const List<String> kSchemaV2MigrationStatements = [
   ''',
   'CREATE INDEX IF NOT EXISTS idx_events_name_ts ON analytics_events (event_name, ts DESC)',
   'CREATE INDEX IF NOT EXISTS idx_progress_completed ON reading_progress (user_id, is_completed, completed_at DESC)',
+];
+
+const List<String> kSchemaV3MigrationStatements = [
+  '''
+  CREATE VIRTUAL TABLE IF NOT EXISTS articles_fts USING fts5(
+    article_id UNINDEXED,
+    title,
+    subtitle,
+    summary,
+    body,
+    tokenize = 'unicode61'
+  )
+  ''',
+  '''
+  CREATE TABLE IF NOT EXISTS search_history (
+    user_id TEXT NOT NULL,
+    query TEXT NOT NULL,
+    searched_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, query)
+  )
+  ''',
+  'CREATE INDEX IF NOT EXISTS idx_search_history_recent ON search_history (user_id, searched_at DESC)',
 ];

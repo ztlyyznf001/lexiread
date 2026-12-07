@@ -13,6 +13,18 @@ class AdjacentArticles {
   final Article? next;
 }
 
+class ArticleSearchHit {
+  const ArticleSearchHit({
+    required this.item,
+    required this.matchedSnippet,
+    required this.matchedParagraphIndex,
+  });
+
+  final ArticleWithProgress item;
+  final String matchedSnippet;
+  final int? matchedParagraphIndex;
+}
+
 /// Offline-first Article & ReadingProgress Repository backed by SQLite.
 class ArticleRepository {
   ArticleRepository({required AppDatabase db, required SyncEngine syncEngine})
@@ -226,6 +238,162 @@ class ArticleRepository {
     );
 
     return updated;
+  }
+
+  /// Offline FTS5 full-text search ranked by BM25 across title, subtitle, summary, and body.
+  Future<List<ArticleSearchHit>> searchArticles({
+    required String userId,
+    required String rawQuery,
+    int limit = 20,
+  }) async {
+    final trimmed = rawQuery.trim();
+    if (trimmed.isEmpty) return const [];
+
+    final db = await _db.database;
+    // Sanitize tokens for safe FTS5 prefix matching (`term1* term2*`)
+    final terms = trimmed
+        .split(RegExp(r'\s+'))
+        .map((t) => t.replaceAll(RegExp(r'[^a-zA-Z0-9\u4e00-\u9fff-]'), ''))
+        .where((t) => t.isNotEmpty)
+        .toList();
+    if (terms.isEmpty) return const [];
+
+    final ftsQuery = terms.map((t) => '"$t"*').join(' AND ');
+    List<Map<String, Object?>> rows;
+    try {
+      rows = await db.rawQuery(
+        '''
+        SELECT
+          a.*,
+          p.progress_percent AS p_progress_percent,
+          p.scroll_offset AS p_scroll_offset,
+          p.last_paragraph_index AS p_last_paragraph_index,
+          p.is_completed AS p_is_completed,
+          p.completed_at AS p_completed_at,
+          p.total_read_seconds AS p_total_read_seconds,
+          p.version AS p_version,
+          p.sync_status AS p_sync_status,
+          p.updated_at AS p_updated_at
+        FROM articles_fts f
+        JOIN articles a ON a.id = f.article_id
+        LEFT JOIN reading_progress p
+          ON p.article_id = a.id AND p.user_id = ?
+        WHERE articles_fts MATCH ?
+        ORDER BY bm25(articles_fts, 4.0, 2.0, 2.0, 1.0)
+        LIMIT ?
+        ''',
+        [userId, ftsQuery, limit],
+      );
+    } catch (_) {
+      final likePattern = '%$trimmed%';
+      rows = await db.rawQuery(
+        '''
+        SELECT
+          a.*,
+          p.progress_percent AS p_progress_percent,
+          p.scroll_offset AS p_scroll_offset,
+          p.last_paragraph_index AS p_last_paragraph_index,
+          p.is_completed AS p_is_completed,
+          p.completed_at AS p_completed_at,
+          p.total_read_seconds AS p_total_read_seconds,
+          p.version AS p_version,
+          p.sync_status AS p_sync_status,
+          p.updated_at AS p_updated_at
+        FROM articles a
+        LEFT JOIN reading_progress p
+          ON p.article_id = a.id AND p.user_id = ?
+        WHERE a.title LIKE ? OR a.summary LIKE ? OR a.paragraphs_json LIKE ?
+        ORDER BY a.published_at DESC
+        LIMIT ?
+        ''',
+        [userId, likePattern, likePattern, likePattern, limit],
+      );
+    }
+
+    final lowerTerms = terms.map((t) => t.toLowerCase()).toList();
+    return rows
+        .map((row) {
+          final article = Article.fromDb(row);
+          ReadingProgress? progress;
+          if (row['p_updated_at'] != null) {
+            progress = ReadingProgress(
+              userId: userId,
+              articleId: article.id,
+              progressPercent: (row['p_progress_percent'] as num).toDouble(),
+              scrollOffset: (row['p_scroll_offset'] as num).toDouble(),
+              lastParagraphIndex: row['p_last_paragraph_index'] as int,
+              isCompleted: (row['p_is_completed'] as int) == 1,
+              completedAt: row['p_completed_at'] as int?,
+              totalReadSeconds: row['p_total_read_seconds'] as int,
+              version: row['p_version'] as int,
+              syncStatus: row['p_sync_status'] as String,
+              updatedAt: row['p_updated_at'] as int,
+            );
+          }
+
+          int? matchedParaIdx;
+          String snippet = article.summary;
+          for (int i = 0; i < article.paragraphs.length; i++) {
+            final lowerPara = article.paragraphs[i].toLowerCase();
+            if (lowerTerms.any(lowerPara.contains)) {
+              matchedParaIdx = i;
+              snippet = article.paragraphs[i];
+              break;
+            }
+          }
+
+          return ArticleSearchHit(
+            item: ArticleWithProgress(article: article, progress: progress),
+            matchedSnippet: snippet,
+            matchedParagraphIndex: matchedParaIdx,
+          );
+        })
+        .toList(growable: false);
+  }
+
+  Future<List<String>> fetchSearchHistory(
+    String userId, {
+    int limit = 12,
+  }) async {
+    final db = await _db.database;
+    final rows = await db.query(
+      'search_history',
+      columns: ['query'],
+      where: 'user_id = ?',
+      whereArgs: [userId],
+      orderBy: 'searched_at DESC',
+      limit: limit,
+    );
+    return rows.map((r) => r['query'] as String).toList(growable: false);
+  }
+
+  Future<void> recordSearchQuery(String userId, String rawQuery) async {
+    final q = rawQuery.trim();
+    if (q.isEmpty) return;
+    final db = await _db.database;
+    await db.insert('search_history', {
+      'user_id': userId,
+      'query': q,
+      'searched_at': DateTime.now().millisecondsSinceEpoch,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<void> deleteSearchQuery(String userId, String query) async {
+    final db = await _db.database;
+    await db.delete(
+      'search_history',
+      where: 'user_id = ? AND query = ?',
+      whereArgs: [userId, query],
+    );
+  }
+
+  Future<void> clearSearchHistory(String userId) async {
+    final db = await _db.database;
+    await db.delete(
+      'search_history',
+      where: 'user_id = ?',
+      whereArgs: [userId],
+    );
   }
 
   /// Counts consecutive calendar days with reading activity up to today (or yesterday).

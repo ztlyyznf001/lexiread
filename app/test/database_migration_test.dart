@@ -28,7 +28,7 @@ void main() {
   });
 
   test(
-    'SQLite v1 -> v2 migration preserves data and creates rollup table & indexes',
+    'SQLite v1 -> v2 -> v3 migration preserves data and creates rollup, FTS5 & search_history',
     () async {
       final dbPath = p.join(tempDir.path, 'migration.db');
 
@@ -51,15 +51,28 @@ void main() {
       });
       await v1Db.close();
 
-      // Step 2: Re-open at v2 and verify lossless upgrade + new schema objects
+      // Step 2: Re-open at v2 and verify lossless upgrade + rollup table
       final v2Db = AppDatabase(
         customDbPath: dbPath,
         customFactory: databaseFactoryFfi,
         targetVersion: 2,
       );
       final rawV2 = await v2Db.database;
+      final tablesV2 = await rawV2.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'daily_reading_stats'",
+      );
+      expect(tablesV2.length, 1);
+      await v2Db.close();
 
-      final users = await rawV2.query(
+      // Step 3: Re-open at v3 and verify lossless upgrade + FTS5 + search_history
+      final v3Db = AppDatabase(
+        customDbPath: dbPath,
+        customFactory: databaseFactoryFfi,
+        targetVersion: 3,
+      );
+      final rawV3 = await v3Db.database;
+
+      final users = await rawV3.query(
         'users',
         where: 'id = ?',
         whereArgs: ['u_mig'],
@@ -67,17 +80,17 @@ void main() {
       expect(users.length, 1);
       expect(users.first['email'], 'mig@lexiread.app');
 
-      final tables = await rawV2.rawQuery(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'daily_reading_stats'",
+      final tablesV3 = await rawV3.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('daily_reading_stats', 'search_history', 'articles_fts')",
       );
-      expect(tables.length, 1);
+      expect(tablesV3.length, 3);
 
-      final indexes = await rawV2.rawQuery(
-        "SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('idx_events_name_ts', 'idx_progress_completed')",
+      final indexes = await rawV3.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('idx_events_name_ts', 'idx_progress_completed', 'idx_search_history_recent')",
       );
-      expect(indexes.length, 2);
+      expect(indexes.length, 3);
 
-      await v2Db.close();
+      await v3Db.close();
     },
   );
 
@@ -202,6 +215,50 @@ void main() {
       active = await vocabRepo.fetchActiveVocabulary('u_test');
       expect(active.length, 1);
       expect(active.first.version, 3);
+
+      await appDb.close();
+    },
+  );
+
+  test(
+    'FTS5 offline search returns BM25 hits with snippets and persists search history',
+    () async {
+      final dbPath = p.join(tempDir.path, 'fts5_search.db');
+      final appDb = AppDatabase(
+        customDbPath: dbPath,
+        customFactory: databaseFactoryFfi,
+      );
+      await appDb.seedInitialData(articlesJsonOverride: seedArticlesJson);
+
+      final sync = SyncEngine(
+        db: appDb,
+        readNetwork: () =>
+            const NetworkConfigState(simulatedAirplaneMode: true),
+      );
+      final repo = ArticleRepository(db: appDb, syncEngine: sync);
+
+      final hits = await repo.searchArticles(
+        userId: 'u_test',
+        rawQuery: 'telemetry',
+      );
+      expect(hits, isNotEmpty);
+      expect(hits.first.item.article.id, 'art_tech_05');
+      expect(hits.first.matchedSnippet.toLowerCase(), contains('telemetry'));
+
+      // Search history CRUD
+      await repo.recordSearchQuery('u_test', 'telemetry');
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      await repo.recordSearchQuery('u_test', 'coffee');
+      var history = await repo.fetchSearchHistory('u_test');
+      expect(history, ['coffee', 'telemetry']);
+
+      await repo.deleteSearchQuery('u_test', 'coffee');
+      history = await repo.fetchSearchHistory('u_test');
+      expect(history, ['telemetry']);
+
+      await repo.clearSearchHistory('u_test');
+      history = await repo.fetchSearchHistory('u_test');
+      expect(history, isEmpty);
 
       await appDb.close();
     },
