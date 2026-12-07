@@ -83,11 +83,13 @@ class PerformanceMonitor extends ChangeNotifier {
     for (final f in _samples) {
       final b = f.buildDuration.inMicroseconds / 1000.0;
       final r = f.rasterDuration.inMicroseconds / 1000.0;
-      final total = f.totalSpan.inMicroseconds / 1000.0;
+      // Measure actual UI + Raster work against the 16.67ms (60Hz) frame budget,
+      // excluding pipeline vsync scheduling wait included in `totalSpan`.
+      final workMs = b + r;
       buildList.add(b);
       rasterList.add(r);
-      totalList.add(total);
-      if (total > 16.67) {
+      totalList.add(workMs);
+      if (b > 16.67 || r > 16.67 || workMs > 16.67) {
         jankCount++;
       }
     }

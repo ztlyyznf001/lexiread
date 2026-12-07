@@ -261,9 +261,13 @@ CREATE TABLE IF NOT EXISTS daily_reading_stats (
 | **4. 微交互反馈** | 词典弹层、分类栏、底部导航、列表加载 | ① 收藏按钮：`BounceBookmarkButton` 四段 `TweenSequence` 弹跳 + Canvas 放射星环脉冲；② 分类/底部 Tab：`AnimatedPositioned` 弹性滑块；③ 骨架屏：自绘 `ShaderMask` 线性扫光 (`LexiShimmer`) | 弹跳 `1.0→0.72→1.32→0.94→1.0` (`380ms`)；滑块 `300ms Curves.easeOutBack`；Shimmer `1350ms` 循环 | 纯 GPU Shader 与合成层变换；所有交互配合轻/中/重 `HapticFeedback` 触觉反馈 |
 | **加分：跳回原文脉冲高亮** | 生词本 → 文章详情 | `Scrollable.ensureVisible` 精确定位目标段 + 琥珀色双重脉冲高亮框 | 滚动 `480ms easeOutCubic`；脉冲 `1800ms` | 精准锚定段落 `GlobalKey`，同时高亮目标词 |
 
-> **如何验证不丢帧**：
-> 1. App 内置 [performance_monitor.dart](app/lib/core/analytics/performance_monitor.dart)，通过 `SchedulerBinding.instance.addTimingsCallback` 持续采样最近 180 帧的 `buildDuration`、`rasterDuration`、`totalSpan`（P95）与掉帧率（`>16.67ms` 占比）以及冷启动耗时，进入「调试面板」即可实时查看。
-> 2. 也可通过 `flutter run --profile` 配合 Flutter DevTools Performance Timeline 观察 UI / Raster 线程帧耗时柱状图。
+> **如何验证不丢帧与实测帧率证据**：
+> 1. App 内置 [performance_monitor.dart](app/lib/core/analytics/performance_monitor.dart)，通过 `SchedulerBinding.instance.addTimingsCallback` 持续采样最近 180 帧的 `buildDuration`、`rasterDuration` 与 `build + raster` 真实帧工作耗时（对照 60Hz `16.67ms` / 120Hz `8.33ms` 预算）及冷启动耗时，进入「调试面板」即可实时查看。
+> 2. **iPhone 17 Pro 模拟器（iOS 26.4 · Debug 模式 + 同步 H.264 录屏负载）实测结果**（见下方截图 [`docs/06_debug_panel_fps.png`](docs/06_debug_panel_fps.png)）：
+>    - **估算帧率**：`60.0 fps`
+>    - **Build P95**：`4.8 ms` · **Raster P95**：`1.3 ms` · **P95 帧工作总耗时**：`6.3 ms`（低于 120Hz `8.33ms` 预算）
+>    - **掉帧率 (`>16.67ms`)**：`2.8%` · **冷启动首帧耗时**：`273 ms`
+> 3. 真机验收可通过 `flutter run --profile` 配合 Flutter DevTools Performance Timeline 进一步验证 AOT 编译下的 120fps 表现。
 
 ---
 
@@ -368,9 +372,21 @@ CREATE TABLE IF NOT EXISTS daily_reading_stats (
 
 ---
 
-## 九、演示素材
+## 九、演示素材（iPhone 17 Pro 模拟器实采）
 
-> 演示截图与 15–30 秒动效录屏均存放于 [`docs/`](docs/) 目录（将在 iOS 模拟器端到端实跑验收后更新链接与实测帧率数据）。
+### 1. 动效演示录屏（15.8s · 60fps H.264）
+- 视频文件：[`docs/lexiread_demo_motion.mp4`](docs/lexiread_demo_motion.mp4)（2.4 MB）
+- 完整演示：弹性分类滑块与列表 Stagger 入场 → 列表卡片到详情页封面/标题共享元素 Hero 转场 → **右滑手势中途取消物理弹簧回弹** → 长按单词离线查词与收藏按钮形变弹跳 → 护眼暖黄主题切换 → 滚动至文末自动触发自绘 Canvas 54 粒子彩带与对勾庆祝 → 右滑越过阈值 Hero 飞回列表。
+
+### 2. 核心页面实机/模拟器截图（6 张）
+
+| 1. 飞行模式离线文章列表 | 2. 阅读位置恢复 + 长按离线取词 | 3. 护眼主题 + Canvas 读完庆祝 |
+| :---: | :---: | :---: |
+| ![飞行模式离线文章列表](docs/01_article_list_offline.png) | ![长按离线取词](docs/02_reader_word_lookup.png) | ![读完粒子庆祝](docs/03_celebration_streak.png) |
+
+| 4. 生词本 + 跳回原文出处 | 5. 阅读洞察看板（7日时长与漏斗） | 6. 埋点队列、离线开关与实时帧率证据 |
+| :---: | :---: | :---: |
+| ![生词本](docs/04_vocabulary_book.png) | ![阅读洞察看板](docs/05_insights_dashboard.png) | ![埋点与帧率面板](docs/06_debug_panel_fps.png) |
 
 ---
 

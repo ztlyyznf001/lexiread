@@ -9,6 +9,7 @@ import '../../app/providers.dart';
 import '../../app/theme.dart';
 import '../../core/analytics/analytics_rules.dart';
 import '../../core/analytics/analytics_schema.dart';
+import '../../core/analytics/analytics_service.dart';
 import '../../core/db/models.dart';
 import '../../core/widgets/celebration_overlay.dart';
 import '../../core/widgets/interactive_hero_route.dart';
@@ -58,6 +59,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   AdjacentArticles _adjacent = const AdjacentArticles();
   Set<String> _collectedWords = {};
 
+  // Cached references so dispose() can flush SQLite safely without touching disposed `ref`
+  String? _cachedUserId;
+  ArticleRepository? _cachedArticleRepo;
+  AnalyticsService? _cachedAnalytics;
+  ReaderPreferences _cachedPrefs = const ReaderPreferences();
+
   double _liveProgress = 0.0;
   int _lastParagraphIndex = 0;
   bool _isCompleted = false;
@@ -80,6 +87,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _article = widget.initialArticle;
+    _cachedUserId = ref.read(authProvider).user?.id;
+    _cachedArticleRepo = ref.read(articleRepositoryProvider);
+    _cachedAnalytics = ref.read(analyticsServiceProvider);
+    _cachedPrefs = ref.read(readerPreferencesProvider);
 
     // First-screen content entrance animation (#2): fade + subtle upward shift
     _contentIntroCtrl = AnimationController(
@@ -349,8 +360,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     bool keepRunning = true,
   }) async {
     final article = _article;
-    final userId = ref.read(authProvider).user?.id;
-    if (article == null || userId == null) return;
+    final userId = _cachedUserId;
+    final repo = _cachedArticleRepo;
+    final analytics = _cachedAnalytics;
+    final prefs = _cachedPrefs;
+
+    if (article == null || userId == null || repo == null) return;
 
     final now = DateTime.now();
     final validMs = _dwellMeter.flushValidDurationMs(
@@ -362,37 +377,32 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     final scrollOffset = _scrollCtrl.hasClients
         ? _scrollCtrl.offset
         : (_progress?.scrollOffset ?? 0.0);
-    final saved = await ref
-        .read(articleRepositoryProvider)
-        .saveReadingProgress(
-          userId: userId,
-          articleId: article.id,
-          progressPercent: _isCompleted ? 1.0 : _liveProgress,
-          scrollOffset: scrollOffset,
-          lastParagraphIndex: _lastParagraphIndex,
-          addReadSeconds: addSec,
-          markCompleted: _isCompleted,
-        );
+    final saved = await repo.saveReadingProgress(
+      userId: userId,
+      articleId: article.id,
+      progressPercent: _isCompleted ? 1.0 : _liveProgress,
+      scrollOffset: scrollOffset,
+      lastParagraphIndex: _lastParagraphIndex,
+      addReadSeconds: addSec,
+      markCompleted: _isCompleted,
+    );
     _progress = saved;
 
-    if (validMs > 0) {
-      final prefs = ref.read(readerPreferencesProvider);
-      ref
-          .read(analyticsServiceProvider)
-          .track(AnalyticsEventName.readDuration, {
-            'article_id': article.id,
-            'duration_ms': validMs,
-            'max_scroll_depth': double.parse(
-              _dwellMeter.maxScrollDepth.toStringAsFixed(3),
-            ),
-            'current_depth': double.parse(
-              _dwellMeter.currentDepth.toStringAsFixed(3),
-            ),
-            'theme': prefs.themeMode.key,
-            'font_size': prefs.fontSize.round(),
-            'is_foreground': true,
-            'exit_reason': reason,
-          });
+    if (validMs > 0 && analytics != null) {
+      analytics.track(AnalyticsEventName.readDuration, {
+        'article_id': article.id,
+        'duration_ms': validMs,
+        'max_scroll_depth': double.parse(
+          _dwellMeter.maxScrollDepth.toStringAsFixed(3),
+        ),
+        'current_depth': double.parse(
+          _dwellMeter.currentDepth.toStringAsFixed(3),
+        ),
+        'theme': prefs.themeMode.key,
+        'font_size': prefs.fontSize.round(),
+        'is_foreground': true,
+        'exit_reason': reason,
+      });
     }
   }
 
@@ -622,6 +632,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   @override
   Widget build(BuildContext context) {
     final prefs = ref.watch(readerPreferencesProvider);
+    _cachedPrefs = prefs;
     final palette = LexiPalette.ofMode(prefs.themeMode);
     final article = _article;
 

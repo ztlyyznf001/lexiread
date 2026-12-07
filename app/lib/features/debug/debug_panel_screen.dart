@@ -405,27 +405,30 @@ class _DebugPanelScreenState extends ConsumerState<DebugPanelScreen> {
     required String title,
     required Widget child,
   }) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: palette.surface,
+    return Material(
+      color: palette.surface,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: palette.border),
+        side: BorderSide(color: palette.border),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-              color: palette.inkPrimary,
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                color: palette.inkPrimary,
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
-          child,
-        ],
+            const SizedBox(height: 12),
+            child,
+          ],
+        ),
       ),
     );
   }
@@ -522,7 +525,8 @@ class _EventTile extends StatelessWidget {
         ],
       ),
       subtitle: Text(
-        '${event.networkType} · retry=${event.retryCount} · ${event.eventId.substring(0, 12)}',
+        '${event.networkType} · retry=${event.retryCount} · '
+        '${event.eventId.length > 12 ? event.eventId.substring(0, 12) : event.eventId}',
         style: TextStyle(fontSize: 11, color: palette.inkMuted),
       ),
       children: [
