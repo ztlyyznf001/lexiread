@@ -142,3 +142,18 @@ SELECT * FROM ai_perf
 UNION ALL
 SELECT * FROM quiz_perf
 ORDER BY dimension ASC;
+
+-- ----------------------------------------------------------------------------
+-- Query 5: 生词本 SM-2 闪卡记忆保持率与评分分布
+-- 业务价值：量化艾宾浩斯间隔复习闭环效果，分析遗忘/模糊/认识/熟练分布与平均反应时长。
+-- ----------------------------------------------------------------------------
+SELECT
+  COALESCE(json_extract(payload_json, '$.rating'), 'unknown') AS rating,
+  COUNT(*) AS review_cnt,
+  ROUND(AVG(CAST(json_extract(payload_json, '$.new_interval_days') AS REAL)), 1) AS avg_next_interval_days,
+  ROUND(AVG(CAST(json_extract(payload_json, '$.ease_factor') AS REAL)), 2) AS avg_ease_factor,
+  ROUND(AVG(CAST(json_extract(payload_json, '$.response_ms') AS REAL)), 0) AS avg_response_ms
+FROM analytics_events
+WHERE event_name = 'vocab_review'
+GROUP BY rating
+ORDER BY review_cnt DESC;

@@ -22,7 +22,7 @@ class ReaderSettingsSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final prefs = ref.watch(readerPreferencesProvider);
     final notifier = ref.read(readerPreferencesProvider.notifier);
-    final p = LexiPalette.ofMode(prefs.themeMode);
+    final p = LexiPalette.of(context, prefs.themeMode);
 
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
@@ -129,7 +129,7 @@ class ReaderSettingsSheet extends ConsumerWidget {
             ),
             const SizedBox(height: 12),
 
-            // Theme mode cards (Light / Sepia / Dark)
+            // Theme mode cards (System / Light / Sepia / Dark)
             Text(
               '阅读主题',
               style: TextStyle(
@@ -141,12 +141,15 @@ class ReaderSettingsSheet extends ConsumerWidget {
             const SizedBox(height: 10),
             Row(
               children: ReaderThemeMode.values.map((mode) {
-                final sample = LexiPalette.ofMode(mode);
+                final isSystem = mode == ReaderThemeMode.system;
+                final sample = isSystem
+                    ? LexiPalette.of(context, ReaderThemeMode.system)
+                    : LexiPalette.ofMode(mode);
                 final selected = prefs.themeMode == mode;
                 return Expanded(
                   child: Padding(
                     padding: EdgeInsets.only(
-                      right: mode == ReaderThemeMode.dark ? 0 : 10,
+                      right: mode == ReaderThemeMode.dark ? 0 : 8,
                     ),
                     child: GestureDetector(
                       key: Key('theme_option_${mode.key}'),
@@ -156,7 +159,10 @@ class ReaderSettingsSheet extends ConsumerWidget {
                       },
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 220),
-                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 12,
+                          horizontal: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: sample.background,
                           borderRadius: BorderRadius.circular(14),
@@ -167,19 +173,28 @@ class ReaderSettingsSheet extends ConsumerWidget {
                         ),
                         child: Column(
                           children: [
-                            Text(
-                              'Aa',
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
+                            if (isSystem)
+                              Icon(
+                                Icons.brightness_auto_rounded,
+                                size: 22,
                                 color: sample.inkPrimary,
+                              )
+                            else
+                              Text(
+                                'Aa',
+                                style: TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w800,
+                                  color: sample.inkPrimary,
+                                ),
                               ),
-                            ),
                             const SizedBox(height: 4),
                             Text(
                               mode.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 12,
+                                fontSize: 11,
                                 fontWeight: FontWeight.w600,
                                 color: sample.inkSecondary,
                               ),

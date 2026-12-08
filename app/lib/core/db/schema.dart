@@ -1,6 +1,6 @@
 /// SQLite schema definitions and ordered versioned migrations.
 ///
-/// Current schema version is [kCurrentDbVersion] (v4):
+/// Current schema version is [kCurrentDbVersion] (v5):
 /// - v1: Core 6 tables (`users`, `articles`, `reading_progress`, `vocabulary`,
 ///       `analytics_events`, `sync_outbox`) + operational indexes.
 /// - v2: Adds `daily_reading_stats` rollup table + analytical composite indexes
@@ -9,7 +9,10 @@
 ///       offline full-text search + `search_history` table.
 /// - v4: Adds `ai_word_cache` & `article_ai_enrichments` for persistent offline-first
 ///       GLM contextual word explanations, summaries, hybrid CEFR grading & quizzes.
-const int kCurrentDbVersion = 4;
+/// - v5: Adds SM-2 spaced repetition columns (`ease_factor`, `interval_days`,
+///       `review_count`, `next_review_at`, `last_reviewed_at`) to `vocabulary`
+///       and persistent `paragraph_translations` bilingual cache.
+const int kCurrentDbVersion = 5;
 
 const List<String> kSchemaV1Statements = [
   '''
@@ -199,4 +202,25 @@ const List<String> kSchemaV4MigrationStatements = [
   )
   ''',
   'CREATE INDEX IF NOT EXISTS idx_ai_word_cache_created ON ai_word_cache (created_at DESC)',
+];
+
+const List<String> kSchemaV5MigrationStatements = [
+  'ALTER TABLE vocabulary ADD COLUMN ease_factor REAL NOT NULL DEFAULT 2.5',
+  'ALTER TABLE vocabulary ADD COLUMN interval_days INTEGER NOT NULL DEFAULT 0',
+  'ALTER TABLE vocabulary ADD COLUMN review_count INTEGER NOT NULL DEFAULT 0',
+  'ALTER TABLE vocabulary ADD COLUMN next_review_at INTEGER NOT NULL DEFAULT 0',
+  'ALTER TABLE vocabulary ADD COLUMN last_reviewed_at INTEGER',
+  '''
+  CREATE TABLE IF NOT EXISTS paragraph_translations (
+    article_id TEXT NOT NULL,
+    paragraph_index INTEGER NOT NULL,
+    translation_zh TEXT NOT NULL,
+    source TEXT NOT NULL,
+    model TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (article_id, paragraph_index),
+    FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE
+  )
+  ''',
+  'CREATE INDEX IF NOT EXISTS idx_vocab_due_review ON vocabulary (user_id, is_deleted, next_review_at)',
 ];

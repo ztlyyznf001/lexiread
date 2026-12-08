@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/analytics/analytics_schema.dart';
 import '../../core/analytics/analytics_service.dart';
 import '../../core/db/models.dart';
+import 'sm2_scheduler.dart';
 import 'vocabulary_repository.dart';
 
 class VocabularyState {
@@ -10,6 +11,16 @@ class VocabularyState {
 
   final List<VocabularyEntry> items;
   final bool isLoading;
+
+  List<VocabularyEntry> get dueItems {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final list = items.where((e) => e.isDueForReview(nowMs)).toList();
+    list.sort((a, b) => a.nextReviewAt.compareTo(b.nextReviewAt));
+    return list;
+  }
+
+  int get dueCount => dueItems.length;
+  int get masteredCount => items.where((e) => e.isMastered).length;
 
   VocabularyState copyWith({List<VocabularyEntry>? items, bool? isLoading}) {
     return VocabularyState(
@@ -117,5 +128,31 @@ class VocabularyNotifier extends StateNotifier<VocabularyState> {
     if (userId == null) return;
     await _repo.restoreWord(userId: userId, vocabId: vocabId);
     await load();
+  }
+
+  Future<VocabularyEntry?> recordReview({
+    required VocabularyEntry entry,
+    required Sm2Rating rating,
+    int responseMs = 0,
+  }) async {
+    final userId = _readUserId();
+    if (userId == null) return null;
+    final updated = await _repo.recordReview(
+      userId: userId,
+      entry: entry,
+      rating: rating,
+    );
+    await load();
+    _analytics.track(AnalyticsEventName.vocabReview, {
+      'word': updated.wordNormalized,
+      'rating': rating.wireName,
+      'interval_days': updated.intervalDays,
+      'new_interval_days': updated.intervalDays,
+      'review_count': updated.reviewCount,
+      'ease_factor': updated.easeFactor,
+      'response_ms': responseMs,
+      'article_id': updated.articleId,
+    });
+    return updated;
   }
 }

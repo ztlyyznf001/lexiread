@@ -80,7 +80,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     final auth = ref.watch(authProvider);
     final prefs = ref.watch(readerPreferencesProvider);
     final net = ref.watch(networkProvider);
-    final palette = LexiPalette.ofMode(prefs.themeMode);
+    final palette = LexiPalette.of(context, prefs.themeMode);
 
     return Scaffold(
       backgroundColor: palette.background,

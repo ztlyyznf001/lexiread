@@ -16,16 +16,19 @@ class DictionaryLookupResult {
   final bool isFromBundledDict;
 }
 
-/// Pure offline English dictionary + lightweight morphological lemmatizer.
-/// Covers 300+ curated entries bundled in `assets/seed/dictionary.json` with
-/// graceful inflection matching (`-s`, `-es`, `-ies`, `-ed`, `-ing`, `-ly`, `-er`, `-est`)
-/// and contextual fallback so every word can be inspected & collected offline.
+/// Pure offline English dictionary + lightweight morphological lemmatizer +
+/// multi-word phrase/idiom matcher.
+/// Covers 1,000+ curated academic/core words & 75+ idioms bundled in
+/// `assets/seed/dictionary.json` with graceful inflection matching
+/// (`-s`, `-es`, `-ies`, `-ed`, `-ing`, `-ly`, `-er`, `-est`) and contextual fallback.
 class DictionaryService {
   Map<String, DictionaryEntry> _entries = {};
+  Map<String, DictionaryEntry> _phrases = {};
   bool _loaded = false;
 
   bool get isLoaded => _loaded;
   int get entryCount => _entries.length;
+  int get phraseCount => _phrases.length;
 
   Future<void> ensureLoaded({String? jsonOverride}) async {
     if (_loaded) return;
@@ -33,19 +36,29 @@ class DictionaryService {
         jsonOverride ??
         await rootBundle.loadString('assets/seed/dictionary.json');
     final decoded = jsonDecode(raw) as Map<String, dynamic>;
-    _entries = decoded.map(
-      (key, value) => MapEntry(
-        key.toLowerCase(),
-        DictionaryEntry.fromJson(value as Map<String, dynamic>),
-      ),
-    );
+    final entries = <String, DictionaryEntry>{};
+    final phrases = <String, DictionaryEntry>{};
+    decoded.forEach((key, value) {
+      final lowerKey = key.toLowerCase().trim();
+      final entry = DictionaryEntry.fromJson(value as Map<String, dynamic>);
+      entries[lowerKey] = entry;
+      if (lowerKey.contains(' ') || lowerKey.contains('-')) {
+        phrases[lowerKey] = entry;
+      }
+    });
+    _entries = entries;
+    _phrases = phrases;
     _loaded = true;
   }
 
-  /// Normalizes a raw English token by stripping punctuation and lowercasing.
+  /// Normalizes a raw English token or phrase by collapsing whitespace and stripping outer punctuation.
   static String normalizeWord(String raw) {
-    final cleaned = raw.replaceAll(RegExp(r"[^a-zA-Z'-]"), '').toLowerCase();
-    return cleaned.replaceAll(RegExp(r"^['-]+|['-]+$"), '');
+    final cleaned = raw
+        .replaceAll(RegExp(r"[^a-zA-Z' -]"), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim()
+        .toLowerCase();
+    return cleaned.replaceAll(RegExp(r"^[' -]+|[' -]+$"), '');
   }
 
   /// Generates candidate base forms (lemmas) ordered from most exact to broadest.
@@ -150,6 +163,97 @@ class DictionaryService {
       matchedLemma: normalized,
       isFromBundledDict: false,
     );
+  }
+
+  /// Detects if [rawWord] participates in a known multi-word idiom, phrasal verb,
+  /// or hyphenated compound inside [contextSentence] (e.g. `rule of thumb`,
+  /// `local-first`, `carry out`, `in the long run`).
+  DictionaryLookupResult? findPhraseMatch({
+    required String rawWord,
+    required String contextSentence,
+  }) {
+    if (_phrases.isEmpty || contextSentence.trim().isEmpty) return null;
+    final targetNorm = normalizeWord(rawWord);
+    if (targetNorm.isEmpty) return null;
+    final targetLemmas = candidateLemmas(targetNorm).toSet();
+    final sentenceLower = contextSentence
+        .toLowerCase()
+        .replaceAll(RegExp(r"[^a-z0-9' -]"), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ');
+    final paddedSentence = ' $sentenceLower ';
+
+    DictionaryEntry? bestEntry;
+    String? bestKey;
+    int bestLen = 0;
+
+    for (final kv in _phrases.entries) {
+      final phraseKey = kv.key;
+      if (phraseKey == targetNorm) continue;
+      final parts = phraseKey
+          .split(RegExp(r'[\s-]+'))
+          .where((p) => p.isNotEmpty)
+          .toList();
+      final participates = parts.any(
+        (part) => targetLemmas.contains(part) || part == targetNorm,
+      );
+      if (!participates) continue;
+
+      final spacedPhrase = phraseKey.replaceAll('-', ' ');
+      final matched =
+          paddedSentence.contains(' $phraseKey ') ||
+          paddedSentence.contains(' $spacedPhrase ');
+      if (matched && phraseKey.length > bestLen) {
+        bestEntry = kv.value;
+        bestKey = phraseKey;
+        bestLen = phraseKey.length;
+      }
+    }
+
+    if (bestEntry == null || bestKey == null) return null;
+    return DictionaryLookupResult(
+      entry: bestEntry,
+      matchedLemma: bestKey,
+      isFromBundledDict: true,
+    );
+  }
+
+  /// Extracts notable vocabulary & idioms present in [paragraph] for rich offline
+  /// bilingual study glosses when translating without network/API keys.
+  List<DictionaryEntry> extractParagraphKeyTerms(
+    String paragraph, {
+    int maxItems = 5,
+  }) {
+    if (!_loaded || paragraph.trim().isEmpty) return const [];
+    final results = <DictionaryEntry>[];
+    final seen = <String>{};
+
+    // Prefer bundled multi-word idioms/compounds first
+    final normSentence =
+        ' ${paragraph.toLowerCase().replaceAll(RegExp(r"[^a-z0-9' -]"), ' ').replaceAll(RegExp(r'\s+'), ' ')} ';
+    for (final kv in _phrases.entries) {
+      if (results.length >= maxItems) break;
+      final spaced = kv.key.replaceAll('-', ' ');
+      if (normSentence.contains(' ${kv.key} ') ||
+          normSentence.contains(' $spaced ')) {
+        if (seen.add(kv.key)) results.add(kv.value);
+      }
+    }
+
+    // Then add longest content words found in our expanded offline dictionary
+    final tokens = RegExp(r"[A-Za-z][A-Za-z'-]{4,}")
+        .allMatches(paragraph)
+        .map((m) => normalizeWord(m.group(0)!))
+        .where((w) => w.length >= 5)
+        .toList();
+    tokens.sort((a, b) => b.length.compareTo(a.length));
+    for (final tok in tokens) {
+      if (results.length >= maxItems) break;
+      final res = lookup(tok);
+      if (res.isFromBundledDict && seen.add(res.matchedLemma)) {
+        results.add(res.entry);
+      }
+    }
+    return results;
   }
 
   (String, String) _guessPartOfSpeech(String word) {

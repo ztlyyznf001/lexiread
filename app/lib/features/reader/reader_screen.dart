@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -7,10 +8,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
 import '../../app/theme.dart';
+import '../../core/ai/ai_models.dart';
 import '../../core/analytics/analytics_rules.dart';
 import '../../core/analytics/analytics_schema.dart';
 import '../../core/analytics/analytics_service.dart';
 import '../../core/db/models.dart';
+import '../../core/speech/offline_tts_service.dart';
 import '../../core/widgets/celebration_overlay.dart';
 import '../../core/widgets/interactive_hero_route.dart';
 import '../articles/article_repository.dart';
@@ -103,7 +106,23 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   String? _cachedUserId;
   ArticleRepository? _cachedArticleRepo;
   AnalyticsService? _cachedAnalytics;
+  OfflineTtsService? _cachedTts;
   ReaderPreferences _cachedPrefs = const ReaderPreferences();
+
+  // Offline paragraph-by-paragraph audio player state
+  bool _audioDockVisible = false;
+  bool _isAudioPlaying = false;
+  int _audioParagraphIndex = 0;
+  double _audioSpeed = 1.0;
+  Timer? _audioAdvanceTimer;
+  DateTime? _audioStartedAt;
+  int _audioParagraphsPlayed = 0;
+
+  // Inline paragraph bilingual translation state
+  final Map<int, AiParagraphTranslation> _paragraphTranslations = {};
+  final Set<int> _expandedTranslations = {};
+  final Set<int> _loadingTranslations = {};
+  bool _bilingualAllMode = false;
 
   int _lastParagraphIndex = 0;
   int? _dynamicHighlightParagraph;
@@ -137,6 +156,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     _cachedUserId = ref.read(authProvider).user?.id;
     _cachedArticleRepo = ref.read(articleRepositoryProvider);
     _cachedAnalytics = ref.read(analyticsServiceProvider);
+    _cachedTts = ref.read(offlineTtsServiceProvider);
     _cachedPrefs = ref.read(readerPreferencesProvider);
 
     // First-screen content entrance animation (#2): fade + subtle upward shift
@@ -177,6 +197,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     _scrollSaveDebounce?.cancel();
     _periodicPersistTimer?.cancel();
     _restoredBannerTimer?.cancel();
+    _stopAudioPlayback(emitTelemetry: true, updateState: false);
     _flushProgressAndDwell(reason: 'exit_reader', keepRunning: false);
     _scrollCtrl.removeListener(_handleScroll);
     _scrollCtrl.dispose();
@@ -515,7 +536,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
 
     if (mounted && !_celebrationShown) {
       _celebrationShown = true;
-      final palette = LexiPalette.ofMode(
+      final palette = LexiPalette.of(
+        context,
         ref.read(readerPreferencesProvider).themeMode,
       );
       await ArticleCelebrationOverlay.show(
@@ -534,6 +556,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   }
 
   Future<void> _switchArticle(Article target) async {
+    _stopAudioPlayback(emitTelemetry: true, updateState: false);
     await _flushProgressAndDwell(reason: 'switch_adjacent', keepRunning: false);
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
@@ -569,6 +592,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       rawWord,
       contextSentence: contextSentence,
     );
+    final phraseMatch = dictService.findPhraseMatch(
+      rawWord: rawWord,
+      contextSentence: contextSentence,
+    );
 
     ref.read(analyticsServiceProvider).track(AnalyticsEventName.wordLookup, {
       'article_id': article.id,
@@ -577,24 +604,69 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       'dict_source': result.entry.source,
       'matched_lemma': result.matchedLemma,
       'is_offline_hit': true,
+      if (phraseMatch != null) 'phrase_match': phraseMatch.matchedLemma,
     });
 
     if (!mounted) return;
-    final palette = LexiPalette.ofMode(
+    final palette = LexiPalette.of(
+      context,
       ref.read(readerPreferencesProvider).themeMode,
     );
     final alreadyCollected = _collectedWords.contains(normalized);
+    final phraseNormalized = phraseMatch == null
+        ? null
+        : DictionaryService.normalizeWord(phraseMatch.entry.word);
+    final alreadyPhraseCollected =
+        phraseNormalized != null && _collectedWords.contains(phraseNormalized);
 
     final tts = ref.read(offlineTtsServiceProvider);
     final aiService = ref.read(aiServiceProvider);
+
+    Future<bool> toggleCollectFor(
+      bool nextCollected,
+      String targetWord,
+      DictionaryLookupResult targetLookup,
+    ) async {
+      final targetNorm = DictionaryService.normalizeWord(targetWord);
+      final vocabNotifier = ref.read(vocabularyProvider.notifier);
+      if (nextCollected) {
+        await vocabNotifier.collectWord(
+          rawWord: targetWord,
+          dictEntry: targetLookup.entry,
+          articleId: article.id,
+          articleTitle: article.title,
+          paragraphIndex: paragraphIndex,
+          contextSentence: contextSentence,
+        );
+        if (mounted) {
+          setState(() => _collectedWords = {..._collectedWords, targetNorm});
+        }
+        return true;
+      } else {
+        await vocabNotifier.removeWordInArticle(
+          wordNormalized: targetNorm,
+          articleId: article.id,
+          paragraphIndex: paragraphIndex,
+        );
+        if (mounted) {
+          final copy = {..._collectedWords}..remove(targetNorm);
+          setState(() => _collectedWords = copy);
+        }
+        return false;
+      }
+    }
+
     await WordLookupSheet.show(
       context,
       rawWord: rawWord,
       lookupResult: result,
+      phraseMatch: phraseMatch,
       contextSentence: contextSentence,
       initiallyCollected: alreadyCollected,
+      initiallyPhraseCollected: alreadyPhraseCollected,
       palette: palette,
       onSpeakWord: () => tts.speakWord(rawWord),
+      onSpeakTarget: (targetWord) => tts.speakWord(targetWord),
       onSpeakSentence: () => tts.speakSentence(contextSentence),
       onRequestAiExplain: ({bool forceRefresh = false}) =>
           aiService.explainWordInContext(
@@ -605,34 +677,19 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
             localLookup: result,
             forceRefresh: forceRefresh,
           ),
-      onToggleCollect: (nextCollected) async {
-        final vocabNotifier = ref.read(vocabularyProvider.notifier);
-        if (nextCollected) {
-          await vocabNotifier.collectWord(
-            rawWord: rawWord,
-            dictEntry: result.entry,
-            articleId: article.id,
-            articleTitle: article.title,
-            paragraphIndex: paragraphIndex,
-            contextSentence: contextSentence,
-          );
-          if (mounted) {
-            setState(() => _collectedWords = {..._collectedWords, normalized});
-          }
-          return true;
-        } else {
-          await vocabNotifier.removeWordInArticle(
-            wordNormalized: normalized,
-            articleId: article.id,
-            paragraphIndex: paragraphIndex,
-          );
-          if (mounted) {
-            final copy = {..._collectedWords}..remove(normalized);
-            setState(() => _collectedWords = copy);
-          }
-          return false;
-        }
-      },
+      onRequestAiExplainTarget:
+          (targetWord, targetLookup, {bool forceRefresh = false}) =>
+              aiService.explainWordInContext(
+                rawWord: targetWord,
+                contextSentence: contextSentence,
+                articleId: article.id,
+                articleTitle: article.title,
+                localLookup: targetLookup,
+                forceRefresh: forceRefresh,
+              ),
+      onToggleCollect: (nextCollected) =>
+          toggleCollectFor(nextCollected, rawWord, result),
+      onToggleCollectTarget: toggleCollectFor,
     );
 
     if (mounted) {
@@ -689,7 +746,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     final article = _article;
     if (article == null) return;
     HapticFeedback.lightImpact();
-    final palette = LexiPalette.ofMode(
+    final palette = LexiPalette.of(
+      context,
       ref.read(readerPreferencesProvider).themeMode,
     );
     final aiService = ref.read(aiServiceProvider);
@@ -727,11 +785,252 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     );
   }
 
+  // ── Offline Paragraph-by-Paragraph Audio Player ─────────────────────────────
+
+  void _toggleAudioDock() {
+    HapticFeedback.lightImpact();
+    if (_audioDockVisible) {
+      _stopAudioPlayback(emitTelemetry: true, updateState: true);
+    } else {
+      final startIdx = _lastParagraphIndex
+          .clamp(0, math.max(0, (_article?.paragraphs.length ?? 1) - 1))
+          .toInt();
+      _startAudioAtParagraph(startIdx);
+    }
+  }
+
+  Future<void> _startAudioAtParagraph(int idx) async {
+    final article = _article;
+    if (article == null || article.paragraphs.isEmpty) return;
+    final clampedIdx = idx.clamp(0, article.paragraphs.length - 1);
+    final paragraph = article.paragraphs[clampedIdx];
+
+    _audioAdvanceTimer?.cancel();
+    _dwellMeter.onUserInteraction(DateTime.now());
+    _audioStartedAt ??= DateTime.now();
+    _audioParagraphsPlayed += 1;
+
+    setState(() {
+      _audioDockVisible = true;
+      _isAudioPlaying = true;
+      _audioParagraphIndex = clampedIdx;
+    });
+
+    unawaited(_scrollParagraphIntoView(clampedIdx));
+    unawaited(
+      _cachedTts?.speakParagraph(paragraph, speedMultiplier: _audioSpeed),
+    );
+
+    // Estimate playback duration from word count & active speed so continuous
+    // paragraph-by-paragraph listening advances naturally across all 3 platforms.
+    final wordCount = paragraph
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .length;
+    final estimatedMs = math.max(
+      3200,
+      ((wordCount / (2.55 * _audioSpeed)) * 1000).round() + 1200,
+    );
+    _audioAdvanceTimer = Timer(Duration(milliseconds: estimatedMs), () {
+      if (!mounted || !_isAudioPlaying || !_audioDockVisible) return;
+      if (clampedIdx + 1 < article.paragraphs.length) {
+        _startAudioAtParagraph(clampedIdx + 1);
+      } else {
+        _stopAudioPlayback(emitTelemetry: true, updateState: true);
+        if (mounted) _showTransientBanner('全篇离线听书朗读完毕');
+      }
+    });
+  }
+
+  void _toggleAudioPlayPause() {
+    HapticFeedback.selectionClick();
+    if (_isAudioPlaying) {
+      _audioAdvanceTimer?.cancel();
+      unawaited(_cachedTts?.stop());
+      setState(() => _isAudioPlaying = false);
+    } else {
+      _startAudioAtParagraph(_audioParagraphIndex);
+    }
+  }
+
+  void _stepAudioParagraph(int delta) {
+    final article = _article;
+    if (article == null || article.paragraphs.isEmpty) return;
+    HapticFeedback.selectionClick();
+    final next = (_audioParagraphIndex + delta).clamp(
+      0,
+      article.paragraphs.length - 1,
+    );
+    _startAudioAtParagraph(next);
+  }
+
+  void _cycleAudioSpeed() {
+    HapticFeedback.selectionClick();
+    final nextSpeed = _audioSpeed < 0.9
+        ? 1.0
+        : _audioSpeed < 1.15
+        ? 1.25
+        : 0.75;
+    setState(() => _audioSpeed = nextSpeed);
+    if (_isAudioPlaying) {
+      _startAudioAtParagraph(_audioParagraphIndex);
+    }
+  }
+
+  void _stopAudioPlayback({
+    required bool emitTelemetry,
+    required bool updateState,
+  }) {
+    _audioAdvanceTimer?.cancel();
+    _audioAdvanceTimer = null;
+    unawaited(_cachedTts?.stop());
+
+    if (emitTelemetry &&
+        _audioParagraphsPlayed > 0 &&
+        _article != null &&
+        _cachedAnalytics != null) {
+      final durationMs = _audioStartedAt == null
+          ? 0
+          : DateTime.now()
+                .difference(_audioStartedAt!)
+                .inMilliseconds
+                .clamp(500, 3600000);
+      unawaited(
+        _cachedAnalytics!.track(AnalyticsEventName.ttsListen, {
+          'article_id': _article!.id,
+          'paragraphs_played': _audioParagraphsPlayed,
+          'speed_rate': _audioSpeed,
+          'duration_ms': durationMs,
+        }),
+      );
+    }
+    _audioStartedAt = null;
+    _audioParagraphsPlayed = 0;
+
+    if (updateState && mounted) {
+      setState(() {
+        _audioDockVisible = false;
+        _isAudioPlaying = false;
+      });
+    } else {
+      _audioDockVisible = false;
+      _isAudioPlaying = false;
+    }
+  }
+
+  Future<void> _scrollParagraphIntoView(int idx) async {
+    if (!_scrollCtrl.hasClients || idx < 0 || idx >= _paragraphKeys.length) {
+      return;
+    }
+    final ctx = _paragraphKeys[idx].currentContext;
+    if (ctx != null && ctx.mounted) {
+      _isRestoringPosition = true;
+      await Scrollable.ensureVisible(
+        ctx,
+        alignment: 0.28,
+        duration: const Duration(milliseconds: 360),
+        curve: Curves.easeOutCubic,
+      );
+      _isRestoringPosition = false;
+    }
+  }
+
+  // ── Inline Paragraph Bilingual Translation ────────────────────────────────
+
+  Future<void> _toggleParagraphTranslation(
+    int index, {
+    bool forceRefresh = false,
+  }) async {
+    final article = _article;
+    if (article == null || index < 0 || index >= article.paragraphs.length) {
+      return;
+    }
+    HapticFeedback.selectionClick();
+    _dwellMeter.onUserInteraction(DateTime.now());
+
+    if (!forceRefresh && _expandedTranslations.contains(index)) {
+      setState(() => _expandedTranslations.remove(index));
+      return;
+    }
+
+    setState(() {
+      _expandedTranslations.add(index);
+    });
+
+    if (!forceRefresh && _paragraphTranslations.containsKey(index)) {
+      return;
+    }
+
+    setState(() => _loadingTranslations.add(index));
+    try {
+      final dictService = ref.read(dictionaryServiceProvider);
+      await dictService.ensureLoaded();
+      final aiService = ref.read(aiServiceProvider);
+      final translated = await aiService.translateParagraph(
+        article: article,
+        paragraphIndex: index,
+        dictionary: dictService,
+        forceRefresh: forceRefresh,
+      );
+      if (mounted) {
+        setState(() {
+          _paragraphTranslations[index] = translated;
+          _loadingTranslations.remove(index);
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _loadingTranslations.remove(index));
+      }
+    }
+  }
+
+  Future<void> _toggleBilingualAll() async {
+    final article = _article;
+    if (article == null || article.paragraphs.isEmpty) return;
+    HapticFeedback.lightImpact();
+
+    if (_bilingualAllMode) {
+      setState(() {
+        _bilingualAllMode = false;
+        _expandedTranslations.clear();
+      });
+      return;
+    }
+
+    setState(() {
+      _bilingualAllMode = true;
+      for (int i = 0; i < article.paragraphs.length; i++) {
+        _expandedTranslations.add(i);
+      }
+    });
+
+    final dictService = ref.read(dictionaryServiceProvider);
+    await dictService.ensureLoaded();
+    final aiService = ref.read(aiServiceProvider);
+    for (int i = 0; i < article.paragraphs.length; i++) {
+      if (!mounted || !_bilingualAllMode) return;
+      if (_paragraphTranslations.containsKey(i)) continue;
+      setState(() => _loadingTranslations.add(i));
+      final translated = await aiService.translateParagraph(
+        article: article,
+        paragraphIndex: i,
+        dictionary: dictService,
+      );
+      if (mounted) {
+        setState(() {
+          _paragraphTranslations[i] = translated;
+          _loadingTranslations.remove(i);
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final prefs = ref.watch(readerPreferencesProvider);
     _cachedPrefs = prefs;
-    final palette = LexiPalette.ofMode(prefs.themeMode);
+    final palette = LexiPalette.of(context, prefs.themeMode);
     final article = _article;
 
     return HeroMode(
@@ -772,8 +1071,20 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                             actions: [
                               Padding(
                                 padding: const EdgeInsets.symmetric(
-                                  vertical: 8,
+                                  vertical: 9,
                                 ),
+                                child: _circleIconButton(
+                                  key: const Key('reader_audio_btn'),
+                                  icon: _audioDockVisible
+                                      ? Icons.graphic_eq_rounded
+                                      : Icons.headphones_rounded,
+                                  active: _audioDockVisible,
+                                  activeColor: palette.accent,
+                                  onTap: _toggleAudioDock,
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(5, 9, 0, 9),
                                 child: _circleIconButton(
                                   key: const Key('reader_ai_btn'),
                                   icon: Icons.auto_awesome_rounded,
@@ -781,7 +1092,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                                 ),
                               ),
                               Padding(
-                                padding: const EdgeInsets.fromLTRB(6, 8, 0, 8),
+                                padding: const EdgeInsets.fromLTRB(5, 9, 0, 9),
                                 child: _circleIconButton(
                                   key: const Key('reader_typography_btn'),
                                   icon: Icons.text_fields_rounded,
@@ -790,7 +1101,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                                 ),
                               ),
                               Padding(
-                                padding: const EdgeInsets.fromLTRB(6, 8, 12, 8),
+                                padding: const EdgeInsets.fromLTRB(5, 9, 12, 9),
                                 child: _circleIconButton(
                                   key: const Key('reader_share_btn'),
                                   icon: Icons.ios_share_rounded,
@@ -984,11 +1295,52 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                                                 const SizedBox(width: 8),
                                                 Expanded(
                                                   child: Text(
-                                                    '长按任意英文单词即可取词释义并收藏 · 右滑随时跟手返回',
+                                                    '长按单词查词/识别短语 · 点「译」展开段内双语',
                                                     style: TextStyle(
                                                       fontSize: 12,
                                                       color:
                                                           palette.inkSecondary,
+                                                    ),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 8),
+                                                GestureDetector(
+                                                  key: const Key(
+                                                    'reader_bilingual_all_btn',
+                                                  ),
+                                                  onTap: _toggleBilingualAll,
+                                                  child: Container(
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 9,
+                                                          vertical: 4,
+                                                        ),
+                                                    decoration: BoxDecoration(
+                                                      color: _bilingualAllMode
+                                                          ? palette.accent
+                                                          : palette.surface,
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            8,
+                                                          ),
+                                                      border: Border.all(
+                                                        color: _bilingualAllMode
+                                                            ? palette.accent
+                                                            : palette.border,
+                                                      ),
+                                                    ),
+                                                    child: Text(
+                                                      _bilingualAllMode
+                                                          ? '收起双语'
+                                                          : '全文双语',
+                                                      style: TextStyle(
+                                                        fontSize: 11,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                        color: _bilingualAllMode
+                                                            ? Colors.white
+                                                            : palette.accent,
+                                                      ),
                                                     ),
                                                   ),
                                                 ),
@@ -1041,11 +1393,35 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                                                 ? widget.highlightWord
                                                 : null,
                                             isJumpTarget: isJumpTarget,
+                                            isAudioActive:
+                                                _audioDockVisible &&
+                                                _audioParagraphIndex == index,
+                                            isTranslationExpanded:
+                                                _expandedTranslations.contains(
+                                                  index,
+                                                ),
+                                            isTranslationLoading:
+                                                _loadingTranslations.contains(
+                                                  index,
+                                                ),
+                                            translation:
+                                                _paragraphTranslations[index],
                                             jumpHighlightCtrl:
                                                 _jumpHighlightCtrl,
                                             palette: palette,
                                             prefs: prefs,
                                             onWordLongPress: _onWordLongPress,
+                                            onToggleTranslation: () =>
+                                                _toggleParagraphTranslation(
+                                                  index,
+                                                ),
+                                            onRefreshTranslation: () =>
+                                                _toggleParagraphTranslation(
+                                                  index,
+                                                  forceRefresh: true,
+                                                ),
+                                            onListenParagraph: () =>
+                                                _startAudioAtParagraph(index),
                                           );
                                         },
                                       ),
@@ -1230,29 +1606,53 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                         ),
                       ),
 
-                      // Isolated Bottom Progress Bar — ONLY widget that rebuilds during scroll!
+                      // Isolated Bottom Progress Bar / Floating Offline Audio Dock
                       Positioned(
                         left: 16,
                         right: 16,
                         bottom: MediaQuery.paddingOf(context).bottom + 12,
                         child: RepaintBoundary(
-                          child: ValueListenableBuilder<double>(
-                            valueListenable: _progressNotifier,
-                            builder: (context, progress, _) {
-                              return ValueListenableBuilder<bool>(
-                                valueListenable: _completedNotifier,
-                                builder: (context, isCompleted, _) {
-                                  return _BottomProgressBar(
-                                    progress: progress,
-                                    isCompleted: isCompleted,
-                                    collectedCount: _collectedWords.length,
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 220),
+                            child: _audioDockVisible
+                                ? _AudioPlayerDock(
+                                    key: const ValueKey('audio_dock'),
+                                    isPlaying: _isAudioPlaying,
+                                    paragraphIndex: _audioParagraphIndex,
+                                    totalParagraphs: article.paragraphs.length,
+                                    speed: _audioSpeed,
                                     palette: palette,
-                                    onOpenSettings: () =>
-                                        ReaderSettingsSheet.show(context),
-                                  );
-                                },
-                              );
-                            },
+                                    onPlayPause: _toggleAudioPlayPause,
+                                    onPrev: () => _stepAudioParagraph(-1),
+                                    onNext: () => _stepAudioParagraph(1),
+                                    onCycleSpeed: _cycleAudioSpeed,
+                                    onClose: () => _stopAudioPlayback(
+                                      emitTelemetry: true,
+                                      updateState: true,
+                                    ),
+                                  )
+                                : ValueListenableBuilder<double>(
+                                    key: const ValueKey('progress_dock'),
+                                    valueListenable: _progressNotifier,
+                                    builder: (context, progress, _) {
+                                      return ValueListenableBuilder<bool>(
+                                        valueListenable: _completedNotifier,
+                                        builder: (context, isCompleted, _) {
+                                          return _BottomProgressBar(
+                                            progress: progress,
+                                            isCompleted: isCompleted,
+                                            collectedCount:
+                                                _collectedWords.length,
+                                            palette: palette,
+                                            onOpenSettings: () =>
+                                                ReaderSettingsSheet.show(
+                                                  context,
+                                                ),
+                                          );
+                                        },
+                                      );
+                                    },
+                                  ),
                           ),
                         ),
                       ),
@@ -1332,18 +1732,22 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     Key? key,
     required IconData icon,
     required VoidCallback onTap,
+    bool active = false,
+    Color? activeColor,
   }) {
     return GestureDetector(
       key: key,
       onTap: onTap,
       child: Container(
-        width: 38,
-        height: 38,
+        width: 36,
+        height: 36,
         decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.42),
+          color: active
+              ? (activeColor ?? const Color(0xFFC2410C))
+              : Colors.black.withValues(alpha: 0.42),
           shape: BoxShape.circle,
         ),
-        child: Icon(icon, color: Colors.white, size: 18),
+        child: Icon(icon, color: Colors.white, size: 17),
       ),
     );
   }
@@ -1381,10 +1785,17 @@ class _InteractiveParagraphItem extends StatefulWidget {
     required this.activeLongPressWord,
     required this.highlightWord,
     required this.isJumpTarget,
+    required this.isAudioActive,
+    required this.isTranslationExpanded,
+    required this.isTranslationLoading,
+    required this.translation,
     required this.jumpHighlightCtrl,
     required this.palette,
     required this.prefs,
     required this.onWordLongPress,
+    required this.onToggleTranslation,
+    required this.onRefreshTranslation,
+    required this.onListenParagraph,
   });
 
   final List<_ParagraphToken> tokens;
@@ -1394,6 +1805,10 @@ class _InteractiveParagraphItem extends StatefulWidget {
   final String? activeLongPressWord;
   final String? highlightWord;
   final bool isJumpTarget;
+  final bool isAudioActive;
+  final bool isTranslationExpanded;
+  final bool isTranslationLoading;
+  final AiParagraphTranslation? translation;
   final AnimationController jumpHighlightCtrl;
   final LexiPalette palette;
   final ReaderPreferences prefs;
@@ -1403,6 +1818,9 @@ class _InteractiveParagraphItem extends StatefulWidget {
     required String paragraphText,
   })
   onWordLongPress;
+  final VoidCallback onToggleTranslation;
+  final VoidCallback onRefreshTranslation;
+  final VoidCallback onListenParagraph;
 
   @override
   State<_InteractiveParagraphItem> createState() =>
@@ -1514,22 +1932,186 @@ class _InteractiveParagraphItemState extends State<_InteractiveParagraphItem> {
 
   @override
   Widget build(BuildContext context) {
-    final content = Text.rich(
+    final p = widget.palette;
+    final textRich = Text.rich(
       TextSpan(
         style: TextStyle(
           fontSize: widget.prefs.fontSize,
           height: widget.prefs.lineHeight,
-          color: widget.palette.inkPrimary,
+          color: p.inkPrimary,
           letterSpacing: 0.1,
         ),
         children: _cachedSpans,
       ),
     );
 
+    final paraHeader = Padding(
+      padding: const EdgeInsets.only(bottom: 5),
+      child: Row(
+        children: [
+          Text(
+            'P${widget.paragraphIndex + 1}',
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              color: widget.isAudioActive ? p.accent : p.inkMuted,
+              fontFamily: 'Courier',
+            ),
+          ),
+          if (widget.isAudioActive) ...[
+            const SizedBox(width: 6),
+            Icon(Icons.graphic_eq_rounded, size: 13, color: p.accent),
+            const SizedBox(width: 3),
+            Text(
+              '朗读中',
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                color: p.accent,
+              ),
+            ),
+          ],
+          const Spacer(),
+          GestureDetector(
+            key: Key('para_listen_btn_${widget.paragraphIndex}'),
+            onTap: widget.onListenParagraph,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              child: Icon(
+                Icons.volume_up_outlined,
+                size: 15,
+                color: widget.isAudioActive ? p.accent : p.inkMuted,
+              ),
+            ),
+          ),
+          const SizedBox(width: 2),
+          GestureDetector(
+            key: Key('para_translate_btn_${widget.paragraphIndex}'),
+            onTap: widget.onToggleTranslation,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+              decoration: BoxDecoration(
+                color: widget.isTranslationExpanded
+                    ? p.accent
+                    : p.surfaceElevated,
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(
+                  color: widget.isTranslationExpanded ? p.accent : p.border,
+                ),
+              ),
+              child: Text(
+                '译',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                  color: widget.isTranslationExpanded
+                      ? Colors.white
+                      : p.inkSecondary,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final translationBox = AnimatedSize(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child: !widget.isTranslationExpanded
+          ? const SizedBox.shrink()
+          : Container(
+              key: Key('para_translation_box_${widget.paragraphIndex}'),
+              width: double.infinity,
+              margin: const EdgeInsets.only(top: 10),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: p.surfaceElevated.withValues(alpha: 0.72),
+                borderRadius: BorderRadius.circular(12),
+                border: Border(left: BorderSide(color: p.accent, width: 3)),
+              ),
+              child: widget.isTranslationLoading && widget.translation == null
+                  ? Row(
+                      children: [
+                        SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: p.accent,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          '正在加载段落中文译文…',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: p.inkSecondary,
+                          ),
+                        ),
+                      ],
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              widget.translation?.fromCache == true
+                                  ? '双语译文 · SQLite 缓存'
+                                  : '双语译文 · ${widget.translation?.source.label ?? '离线双语'}',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: p.accent,
+                              ),
+                            ),
+                            const Spacer(),
+                            GestureDetector(
+                              onTap: widget.onRefreshTranslation,
+                              child: Icon(
+                                Icons.refresh_rounded,
+                                size: 14,
+                                color: p.inkMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          widget.translation?.translationZh ?? '',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            height: 1.55,
+                            color: p.inkSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+    );
+
+    final bodyColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [paraHeader, textRich, translationBox],
+    );
+
     if (!widget.isJumpTarget) {
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 20),
-        child: content,
+      return AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        margin: const EdgeInsets.only(bottom: 18),
+        padding: widget.isAudioActive
+            ? const EdgeInsets.fromLTRB(12, 10, 12, 12)
+            : EdgeInsets.zero,
+        decoration: widget.isAudioActive
+            ? BoxDecoration(
+                color: p.accentSoft.withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(14),
+                border: Border(left: BorderSide(color: p.accent, width: 3.5)),
+              )
+            : const BoxDecoration(),
+        child: bodyColumn,
       );
     }
 
@@ -1549,22 +2131,165 @@ class _InteractiveParagraphItemState extends State<_InteractiveParagraphItem> {
                               : 0.3)))
             : 0.12;
         return Container(
-          margin: const EdgeInsets.only(bottom: 20),
+          margin: const EdgeInsets.only(bottom: 18),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
-            color: widget.palette.highlightBg.withValues(
+            color: p.highlightBg.withValues(
               alpha: (pulse + wave * 0.15).clamp(0.15, 0.72),
             ),
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: widget.palette.highlightBorder.withValues(alpha: 0.65),
+              color: p.highlightBorder.withValues(alpha: 0.65),
               width: 1.4,
             ),
           ),
           child: child,
         );
       },
-      child: content,
+      child: bodyColumn,
+    );
+  }
+}
+
+class _AudioPlayerDock extends StatelessWidget {
+  const _AudioPlayerDock({
+    super.key,
+    required this.isPlaying,
+    required this.paragraphIndex,
+    required this.totalParagraphs,
+    required this.speed,
+    required this.palette,
+    required this.onPlayPause,
+    required this.onPrev,
+    required this.onNext,
+    required this.onCycleSpeed,
+    required this.onClose,
+  });
+
+  final bool isPlaying;
+  final int paragraphIndex;
+  final int totalParagraphs;
+  final double speed;
+  final LexiPalette palette;
+  final VoidCallback onPlayPause;
+  final VoidCallback onPrev;
+  final VoidCallback onNext;
+  final VoidCallback onCycleSpeed;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final speedLabel = speed == 0.75
+        ? '0.75×'
+        : speed == 1.25
+        ? '1.25×'
+        : '1.0×';
+
+    return Container(
+      key: const Key('reader_audio_dock'),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        color: palette.surface.withValues(alpha: 0.96),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: palette.accent.withValues(alpha: 0.4)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.14),
+            blurRadius: 20,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          IconButton(
+            key: const Key('audio_prev_btn'),
+            visualDensity: VisualDensity.compact,
+            onPressed: paragraphIndex > 0 ? onPrev : null,
+            icon: Icon(
+              Icons.skip_previous_rounded,
+              color: paragraphIndex > 0 ? palette.inkPrimary : palette.inkMuted,
+            ),
+          ),
+          GestureDetector(
+            key: const Key('audio_play_pause_btn'),
+            onTap: onPlayPause,
+            child: Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: palette.accent,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                color: Colors.white,
+                size: 21,
+              ),
+            ),
+          ),
+          IconButton(
+            key: const Key('audio_next_btn'),
+            visualDensity: VisualDensity.compact,
+            onPressed: paragraphIndex + 1 < totalParagraphs ? onNext : null,
+            icon: Icon(
+              Icons.skip_next_rounded,
+              color: paragraphIndex + 1 < totalParagraphs
+                  ? palette.inkPrimary
+                  : palette.inkMuted,
+            ),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '离线听书 · 第 ${paragraphIndex + 1}/$totalParagraphs 段',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: palette.inkPrimary,
+                  ),
+                ),
+                Text(
+                  isPlaying ? '自动连读下一段' : '已暂停',
+                  style: TextStyle(fontSize: 10.5, color: palette.inkMuted),
+                ),
+              ],
+            ),
+          ),
+          GestureDetector(
+            key: const Key('audio_speed_btn'),
+            onTap: onCycleSpeed,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+              decoration: BoxDecoration(
+                color: palette.accentSoft,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                speedLabel,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  color: palette.accent,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          IconButton(
+            key: const Key('audio_close_btn'),
+            visualDensity: VisualDensity.compact,
+            onPressed: onClose,
+            icon: Icon(Icons.close_rounded, size: 19, color: palette.inkMuted),
+          ),
+        ],
+      ),
     );
   }
 }

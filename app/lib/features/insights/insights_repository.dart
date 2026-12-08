@@ -50,6 +50,47 @@ class CategoryProgressStat {
   final int finishedArticles;
 }
 
+class AiInsightStats {
+  const AiInsightStats({
+    this.totalAiCalls = 0,
+    this.cacheHits = 0,
+    this.avgLatencyMs = 0,
+    this.quizAttempts = 0,
+    this.quizAccuracyPct = 0,
+    this.ttsSessions = 0,
+    this.paragraphTranslations = 0,
+  });
+
+  final int totalAiCalls;
+  final int cacheHits;
+  final int avgLatencyMs;
+  final int quizAttempts;
+  final double quizAccuracyPct;
+  final int ttsSessions;
+  final int paragraphTranslations;
+
+  double get cacheHitRate =>
+      totalAiCalls == 0 ? 0.0 : (cacheHits / totalAiCalls).clamp(0.0, 1.0);
+}
+
+class VocabMasteryStats {
+  const VocabMasteryStats({
+    this.totalWords = 0,
+    this.dueNowCount = 0,
+    this.learningCount = 0,
+    this.masteredCount = 0,
+    this.totalReviews = 0,
+    this.recallSuccessPct = 0,
+  });
+
+  final int totalWords;
+  final int dueNowCount;
+  final int learningCount;
+  final int masteredCount;
+  final int totalReviews;
+  final double recallSuccessPct;
+}
+
 class SqlReportTable {
   const SqlReportTable({
     required this.title,
@@ -82,6 +123,8 @@ class InsightsSnapshot {
       finishedArticles: 0,
     ),
     this.categoryStats = const [],
+    this.aiStats = const AiInsightStats(),
+    this.vocabMastery = const VocabMasteryStats(),
   });
 
   final int streakDays;
@@ -92,6 +135,8 @@ class InsightsSnapshot {
   final List<DailyDurationPoint> last7Days;
   final FunnelMetrics funnel;
   final List<CategoryProgressStat> categoryStats;
+  final AiInsightStats aiStats;
+  final VocabMasteryStats vocabMastery;
 }
 
 /// High-speed on-device analytical SQL queries powering the Insights Dashboard:
@@ -171,6 +216,39 @@ class InsightsRepository {
         ''',
         [userId],
       ),
+      // [4] Single-pass AI, Quiz, TTS, Paragraph Translation & Vocab Review telemetry
+      db.rawQuery(
+        '''
+        SELECT
+          SUM(CASE WHEN event_name = 'ai_inference' THEN 1 ELSE 0 END) AS ai_calls,
+          SUM(CASE WHEN event_name = 'ai_inference' AND json_extract(payload_json, '\$.cache_hit') = 1 THEN 1 ELSE 0 END) AS ai_cache_hits,
+          COALESCE(AVG(CASE WHEN event_name = 'ai_inference' THEN CAST(json_extract(payload_json, '\$.latency_ms') AS REAL) END), 0) AS ai_avg_ms,
+          SUM(CASE WHEN event_name = 'quiz_submit' THEN 1 ELSE 0 END) AS quiz_attempts,
+          COALESCE(SUM(CASE WHEN event_name = 'quiz_submit' THEN CAST(json_extract(payload_json, '\$.score') AS REAL) ELSE 0 END), 0) AS quiz_score_sum,
+          COALESCE(SUM(CASE WHEN event_name = 'quiz_submit' THEN CAST(json_extract(payload_json, '\$.total_questions') AS REAL) ELSE 0 END), 0) AS quiz_total_sum,
+          SUM(CASE WHEN event_name = 'tts_listen' THEN 1 ELSE 0 END) AS tts_sessions,
+          SUM(CASE WHEN event_name = 'paragraph_translate' THEN 1 ELSE 0 END) AS para_translations,
+          SUM(CASE WHEN event_name = 'vocab_review' THEN 1 ELSE 0 END) AS review_events,
+          SUM(CASE WHEN event_name = 'vocab_review' AND json_extract(payload_json, '\$.rating') != 'again' THEN 1 ELSE 0 END) AS review_remembered
+        FROM analytics_events
+        WHERE user_id = ?
+          AND event_name IN ('ai_inference', 'quiz_submit', 'tts_listen', 'paragraph_translate', 'vocab_review')
+        ''',
+        [userId],
+      ),
+      // [5] Vocabulary SM-2 mastery breakdown
+      db.rawQuery(
+        '''
+        SELECT
+          COUNT(*) AS total_words,
+          SUM(CASE WHEN review_count >= 2 AND interval_days >= 6 THEN 1 ELSE 0 END) AS mastered_cnt,
+          SUM(CASE WHEN (next_review_at = 0 OR next_review_at <= ?) AND NOT (review_count >= 2 AND interval_days >= 6) THEN 1 ELSE 0 END) AS due_cnt,
+          COALESCE(SUM(review_count), 0) AS total_reviews
+        FROM vocabulary
+        WHERE user_id = ? AND is_deleted = 0
+        ''',
+        [DateTime.now().millisecondsSinceEpoch, userId],
+      ),
     ]);
 
     final totals = results[0].first;
@@ -237,6 +315,31 @@ class InsightsRepository {
         )
         .toList(growable: false);
 
+    final aiRow = results[4].first;
+    final aiCalls = (aiRow['ai_calls'] as num?)?.toInt() ?? 0;
+    final aiCacheHits = (aiRow['ai_cache_hits'] as num?)?.toInt() ?? 0;
+    final aiAvgMs = ((aiRow['ai_avg_ms'] as num?)?.toDouble() ?? 0).round();
+    final quizAttempts = (aiRow['quiz_attempts'] as num?)?.toInt() ?? 0;
+    final quizScoreSum = (aiRow['quiz_score_sum'] as num?)?.toDouble() ?? 0.0;
+    final quizTotalSum = (aiRow['quiz_total_sum'] as num?)?.toDouble() ?? 0.0;
+    final quizAccPct = quizTotalSum <= 0
+        ? 0.0
+        : (100.0 * quizScoreSum / quizTotalSum).clamp(0.0, 100.0);
+    final ttsSessions = (aiRow['tts_sessions'] as num?)?.toInt() ?? 0;
+    final paraTranslations = (aiRow['para_translations'] as num?)?.toInt() ?? 0;
+    final reviewEvents = (aiRow['review_events'] as num?)?.toInt() ?? 0;
+    final reviewRemembered = (aiRow['review_remembered'] as num?)?.toInt() ?? 0;
+    final recallPct = reviewEvents <= 0
+        ? 0.0
+        : (100.0 * reviewRemembered / reviewEvents).clamp(0.0, 100.0);
+
+    final vmRow = results[5].first;
+    final vmTotal = (vmRow['total_words'] as num?)?.toInt() ?? 0;
+    final vmMastered = (vmRow['mastered_cnt'] as num?)?.toInt() ?? 0;
+    final vmDue = (vmRow['due_cnt'] as num?)?.toInt() ?? 0;
+    final vmLearning = (vmTotal - vmMastered - vmDue).clamp(0, vmTotal);
+    final vmReviews = (vmRow['total_reviews'] as num?)?.toInt() ?? 0;
+
     final snapshot = InsightsSnapshot(
       streakDays: streak == 0 ? 1 : streak,
       totalReadSeconds: totalSec,
@@ -250,6 +353,23 @@ class InsightsRepository {
         finishedArticles: finished,
       ),
       categoryStats: catStats,
+      aiStats: AiInsightStats(
+        totalAiCalls: aiCalls,
+        cacheHits: aiCacheHits,
+        avgLatencyMs: aiAvgMs,
+        quizAttempts: quizAttempts,
+        quizAccuracyPct: quizAccPct,
+        ttsSessions: ttsSessions,
+        paragraphTranslations: paraTranslations,
+      ),
+      vocabMastery: VocabMasteryStats(
+        totalWords: vmTotal,
+        dueNowCount: vmDue,
+        learningCount: vmLearning,
+        masteredCount: vmMastered,
+        totalReviews: vmReviews,
+        recallSuccessPct: recallPct,
+      ),
     );
 
     _cachedUserId = userId;
@@ -402,6 +522,22 @@ SELECT * FROM ai_perf
 UNION ALL
 SELECT * FROM quiz_perf
 ORDER BY dimension ASC
+''',
+      ),
+      (
+        title: 'Query 5 · SM-2 生词闪卡记忆保持率与评分分布',
+        subtitle: '按遗忘/模糊/认识/熟练统计闪卡复习频次、平均新间隔与反应耗时',
+        sql: r'''
+SELECT
+  COALESCE(json_extract(payload_json, '$.rating'), 'unknown') AS rating,
+  COUNT(*) AS review_cnt,
+  ROUND(AVG(CAST(json_extract(payload_json, '$.new_interval_days') AS REAL)), 1) AS avg_next_interval_days,
+  ROUND(AVG(CAST(json_extract(payload_json, '$.ease_factor') AS REAL)), 2) AS avg_ease_factor,
+  ROUND(AVG(CAST(json_extract(payload_json, '$.response_ms') AS REAL)), 0) AS avg_response_ms
+FROM analytics_events
+WHERE event_name = 'vocab_review'
+GROUP BY rating
+ORDER BY review_cnt DESC
 ''',
       ),
     ];

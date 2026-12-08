@@ -174,7 +174,7 @@ class _ArticleListScreenState extends ConsumerState<ArticleListScreen> {
     final prefs = ref.watch(readerPreferencesProvider);
     final net = ref.watch(networkProvider);
     final auth = ref.watch(authProvider);
-    final palette = LexiPalette.ofMode(prefs.themeMode);
+    final palette = LexiPalette.of(context, prefs.themeMode);
 
     if (listState.filterEpoch != _lastFilterEpoch) {
       _lastFilterEpoch = listState.filterEpoch;

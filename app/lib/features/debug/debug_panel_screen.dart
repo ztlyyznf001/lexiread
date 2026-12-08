@@ -73,7 +73,7 @@ class _DebugPanelScreenState extends ConsumerState<DebugPanelScreen> {
   @override
   Widget build(BuildContext context) {
     final prefs = ref.watch(readerPreferencesProvider);
-    final palette = LexiPalette.ofMode(prefs.themeMode);
+    final palette = LexiPalette.of(context, prefs.themeMode);
     final net = ref.watch(networkProvider);
     final netCtrl = ref.read(networkProvider.notifier);
     final analytics = ref.watch(analyticsServiceProvider);

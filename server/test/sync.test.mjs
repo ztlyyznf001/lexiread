@@ -321,6 +321,7 @@ test('GLM AI BFF endpoints enforce JWT auth, validate JSON & serve SQLite cache'
     const reqBody = JSON.parse(init.body);
     assert.equal(reqBody.response_format.type, 'json_object');
     const isWord = reqBody.messages[1].content.startsWith('Word:');
+    const isPara = reqBody.messages[1].content.startsWith('Article:');
     const content = isWord
       ? JSON.stringify({
           contextual_meaning_zh: '在离线架构语境下指“务实可落地的”',
@@ -329,7 +330,11 @@ test('GLM AI BFF endpoints enforce JWT auth, validate JSON & serve SQLite cache'
           collocations: ['pragmatic alternative', 'pragmatic approach'],
           memory_tip: '联想 practice（实践），强调以实用为导向。',
         })
-      : JSON.stringify({
+      : isPara
+        ? JSON.stringify({
+            translation_zh: '本地优先架构让移动端在离线时也能毫秒级响应。',
+          })
+        : JSON.stringify({
           summary_zh: '本文介绍本地优先架构在移动端的落地实践。',
           takeaways: ['本地 SQLite 保障零等待响应', '冲突合并保证离线安全', '埋点闭环量化体验'],
           cefr_level: 'B2',
@@ -444,6 +449,38 @@ test('GLM AI BFF endpoints enforce JWT auth, validate JSON & serve SQLite cache'
     const ab1 = await a1.json();
     assert.equal(ab1.data.cefr_level, 'B2');
     assert.equal(ab1.data.quiz[0].evidence_paragraph_index, 1);
+
+    // Paragraph translation proxies to GLM and caches repeat calls
+    const p1 = await fetch(`${srv.baseUrl}/api/ai/translate-paragraph`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        article_id: 'art_custom_01',
+        article_title: 'Local-First Mobile Engineering',
+        paragraph_index: 0,
+        paragraph: 'Local-first software keeps reads instantaneous offline.',
+      }),
+    });
+    assert.equal(p1.status, 200);
+    const pb1 = await p1.json();
+    assert.equal(pb1.cache_hit, false);
+    assert.ok(pb1.data.translation_zh.includes('本地优先'));
+
+    const callsBeforeRepeat = upstreamCalls;
+    const p2 = await fetch(`${srv.baseUrl}/api/ai/translate-paragraph`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        article_id: 'art_custom_01',
+        article_title: 'Local-First Mobile Engineering',
+        paragraph_index: 0,
+        paragraph: 'Local-first software keeps reads instantaneous offline.',
+      }),
+    });
+    assert.equal(p2.status, 200);
+    const pb2 = await p2.json();
+    assert.equal(pb2.cache_hit, true);
+    assert.equal(upstreamCalls, callsBeforeRepeat);
   } finally {
     await srv.close();
   }

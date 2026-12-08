@@ -7,11 +7,15 @@ import '../../app/theme.dart';
 import '../../core/db/models.dart';
 import '../../core/widgets/interactive_hero_route.dart';
 import '../reader/reader_screen.dart';
+import 'vocab_flashcard_screen.dart';
+
+enum _VocabFilter { all, due, mastered }
 
 /// Vocabulary Notebook Screen:
-/// - Browse all offline-collected words with IPA, definitions, and exact source quote
-/// - Swipe-to-delete (soft tombstone) with instant Undo
-/// - Jump directly back to the exact paragraph & highlighted word inside the source article
+/// - SM-2 Spaced Repetition Flashcard CTA ("今日待复习 N 词 · 开始闪卡")
+/// - Instant keyword search + mastery filter chips (`全部` / `待复习` / `已掌握`)
+/// - Offline-collected words & phrases with IPA, definitions, SM-2 status & source quote
+/// - Swipe-to-delete (soft tombstone) with Undo & jump-back to exact paragraph in Reader
 class VocabularyScreen extends ConsumerStatefulWidget {
   const VocabularyScreen({super.key});
 
@@ -20,12 +24,35 @@ class VocabularyScreen extends ConsumerStatefulWidget {
 }
 
 class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
+  final _searchCtrl = TextEditingController();
+  String _query = '';
+  _VocabFilter _filter = _VocabFilter.all;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(vocabularyProvider.notifier).load();
     });
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openFlashcards({bool onlyDue = true}) async {
+    HapticFeedback.lightImpact();
+    await Navigator.of(context).push(
+      InteractiveHeroPageRoute(
+        useSlideTransition: true,
+        builder: (_) => VocabFlashcardScreen(onlyDue: onlyDue),
+      ),
+    );
+    if (mounted) {
+      await ref.read(vocabularyProvider.notifier).load();
+    }
   }
 
   Future<void> _jumpToSource(VocabularyEntry entry) async {
@@ -65,11 +92,36 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
     );
   }
 
+  List<VocabularyEntry> _filteredItems(List<VocabularyEntry> items) {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final q = _query.trim().toLowerCase();
+    return items
+        .where((e) {
+          switch (_filter) {
+            case _VocabFilter.all:
+              break;
+            case _VocabFilter.due:
+              if (!e.isDueForReview(nowMs)) return false;
+            case _VocabFilter.mastered:
+              if (!e.isMastered) return false;
+          }
+          if (q.isEmpty) return true;
+          return e.word.toLowerCase().contains(q) ||
+              e.meaningZh.toLowerCase().contains(q) ||
+              e.meaningEn.toLowerCase().contains(q) ||
+              e.articleTitle.toLowerCase().contains(q);
+        })
+        .toList(growable: false);
+  }
+
   @override
   Widget build(BuildContext context) {
     final vocab = ref.watch(vocabularyProvider);
     final prefs = ref.watch(readerPreferencesProvider);
-    final palette = LexiPalette.ofMode(prefs.themeMode);
+    final palette = LexiPalette.of(context, prefs.themeMode);
+    final filtered = _filteredItems(vocab.items);
+    final dueCount = vocab.dueCount;
+    final masteredCount = vocab.masteredCount;
 
     return Scaffold(
       backgroundColor: palette.background,
@@ -79,7 +131,7 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
           children: [
             // Header
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
               child: Row(
                 children: [
                   Expanded(
@@ -97,7 +149,7 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '共收藏 ${vocab.items.length} 个词条 · 点击「跳回原文」精准定位出处',
+                          '共收藏 ${vocab.items.length} 个词条 · SM-2 记忆曲线与原句定位',
                           style: TextStyle(
                             fontSize: 12.5,
                             color: palette.inkMuted,
@@ -128,6 +180,183 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
               ),
             ),
 
+            // SM-2 Flashcard Review CTA Banner + Search & Filter Chips
+            if (vocab.items.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        palette.accentSoft,
+                        palette.accentSoft.withValues(alpha: 0.45),
+                      ],
+                    ),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: palette.accent.withValues(alpha: 0.28),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: palette.accent,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.style_rounded,
+                          color: Colors.white,
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              dueCount > 0 ? '今日待复习 $dueCount 词' : '今日复习任务已完成',
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w800,
+                                color: palette.inkPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '已掌握 $masteredCount 词 · 3D 闪卡间隔复习',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: palette.inkSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton(
+                        key: const Key('vocab_start_flashcard_btn'),
+                        onPressed: () => _openFlashcards(onlyDue: dueCount > 0),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: palette.accent,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 13,
+                            vertical: 9,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                        ),
+                        child: Text(
+                          dueCount > 0 ? '开始闪卡' : '自由巩固',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: 38,
+                        child: TextField(
+                          key: const Key('vocab_search_input'),
+                          controller: _searchCtrl,
+                          onChanged: (val) => setState(() => _query = val),
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: palette.inkPrimary,
+                          ),
+                          decoration: InputDecoration(
+                            hintText: '搜索生词、短语或释义…',
+                            hintStyle: TextStyle(
+                              fontSize: 12.5,
+                              color: palette.inkMuted,
+                            ),
+                            prefixIcon: Icon(
+                              Icons.search_rounded,
+                              size: 18,
+                              color: palette.inkMuted,
+                            ),
+                            suffixIcon: _query.isEmpty
+                                ? null
+                                : GestureDetector(
+                                    onTap: () {
+                                      _searchCtrl.clear();
+                                      setState(() => _query = '');
+                                    },
+                                    child: Icon(
+                                      Icons.close_rounded,
+                                      size: 16,
+                                      color: palette.inkMuted,
+                                    ),
+                                  ),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 0,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide(color: palette.border),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide(color: palette.border),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Row(
+                  children: [
+                    _FilterPill(
+                      key: const Key('vocab_filter_all'),
+                      label: '全部 (${vocab.items.length})',
+                      selected: _filter == _VocabFilter.all,
+                      palette: palette,
+                      onTap: () => setState(() => _filter = _VocabFilter.all),
+                    ),
+                    const SizedBox(width: 8),
+                    _FilterPill(
+                      key: const Key('vocab_filter_due'),
+                      label: '待复习 ($dueCount)',
+                      selected: _filter == _VocabFilter.due,
+                      palette: palette,
+                      onTap: () => setState(() => _filter = _VocabFilter.due),
+                    ),
+                    const SizedBox(width: 8),
+                    _FilterPill(
+                      key: const Key('vocab_filter_mastered'),
+                      label: '已掌握 ($masteredCount)',
+                      selected: _filter == _VocabFilter.mastered,
+                      palette: palette,
+                      onTap: () =>
+                          setState(() => _filter = _VocabFilter.mastered),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+
             Expanded(
               child: vocab.isLoading
                   ? Center(
@@ -135,14 +364,27 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
                     )
                   : vocab.items.isEmpty
                   ? _EmptyVocabState(palette: palette)
+                  : filtered.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(28),
+                        child: Text(
+                          '当前筛选条件下暂无匹配生词',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            color: palette.inkMuted,
+                          ),
+                        ),
+                      ),
+                    )
                   : ListView.separated(
                       key: const Key('vocab_list_view'),
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 30),
                       physics: const BouncingScrollPhysics(),
-                      itemCount: vocab.items.length,
+                      itemCount: filtered.length,
                       separatorBuilder: (_, _) => const SizedBox(height: 12),
                       itemBuilder: (context, index) {
-                        final item = vocab.items[index];
+                        final item = filtered[index];
                         return Dismissible(
                           key: ValueKey(item.id),
                           direction: DismissDirection.endToStart,
@@ -196,6 +438,48 @@ class _VocabularyScreenState extends ConsumerState<VocabularyScreen> {
   }
 }
 
+class _FilterPill extends StatelessWidget {
+  const _FilterPill({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.palette,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final LexiPalette palette;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? palette.accent : palette.surface,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: selected ? palette.accent : palette.border),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: selected ? Colors.white : palette.inkSecondary,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _VocabCard extends StatelessWidget {
   const _VocabCard({
     required this.entry,
@@ -213,6 +497,15 @@ class _VocabCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final (statusLabel, statusColor) = entry.isMastered
+        ? ('已掌握 · ${entry.intervalDays}天', palette.success)
+        : entry.reviewCount == 0
+        ? ('新词待学', palette.warning)
+        : entry.isDueForReview(nowMs)
+        ? ('今日待复习', palette.accent)
+        : ('学习中 · ${entry.intervalDays}天', palette.inkMuted);
+
     return Container(
       key: Key('vocab_card_${entry.wordNormalized}'),
       padding: const EdgeInsets.all(16),
@@ -230,8 +523,8 @@ class _VocabCard extends StatelessWidget {
               Expanded(
                 child: Wrap(
                   crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 8,
-                  runSpacing: 4,
+                  spacing: 7,
+                  runSpacing: 5,
                   children: [
                     Text(
                       entry.word,
@@ -242,14 +535,15 @@ class _VocabCard extends StatelessWidget {
                         color: palette.inkPrimary,
                       ),
                     ),
-                    Text(
-                      entry.phonetic,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: palette.inkMuted,
-                        fontFamily: 'Courier',
+                    if (entry.phonetic.isNotEmpty)
+                      Text(
+                        entry.phonetic,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: palette.inkMuted,
+                          fontFamily: 'Courier',
+                        ),
                       ),
-                    ),
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 6,
@@ -265,6 +559,24 @@ class _VocabCard extends StatelessWidget {
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
                           color: palette.accent,
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: statusColor.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        statusLabel,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: statusColor,
                         ),
                       ),
                     ),
@@ -444,7 +756,7 @@ class _EmptyVocabState extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              '在阅读文章时长按任意英文单词，即可查看离线释义并收藏到这里。',
+              '在阅读文章时长按任意英文单词或短语，即可查看离线释义并加入 SM-2 闪卡复习队列。',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 13.5,

@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
-/// Reading surface themes: Editorial Paper Light, Warm Eye-Care Sepia, and Deep Ink Dark.
+/// Reading surface themes: System Auto, Editorial Paper Light, Warm Eye-Care Sepia, and Deep Ink Dark.
 enum ReaderThemeMode {
+  system('system', '跟随系统'),
   light('light', '日间纸感'),
   sepia('sepia', '护眼暖黄'),
   dark('dark', '夜间深色');
@@ -133,8 +134,13 @@ class LexiPalette {
     danger: Color(0xFFF87171),
   );
 
-  static LexiPalette ofMode(ReaderThemeMode mode) {
+  static LexiPalette ofMode(
+    ReaderThemeMode mode, {
+    Brightness platformBrightness = Brightness.light,
+  }) {
     switch (mode) {
+      case ReaderThemeMode.system:
+        return platformBrightness == Brightness.dark ? dark : light;
       case ReaderThemeMode.light:
         return light;
       case ReaderThemeMode.sepia:
@@ -142,6 +148,12 @@ class LexiPalette {
       case ReaderThemeMode.dark:
         return dark;
     }
+  }
+
+  /// Resolves [mode] against the live OS platform brightness via [MediaQuery].
+  static LexiPalette of(BuildContext context, ReaderThemeMode mode) {
+    final platformBrightness = MediaQuery.platformBrightnessOf(context);
+    return ofMode(mode, platformBrightness: platformBrightness);
   }
 }
 
@@ -226,8 +238,11 @@ class DifficultyMeta {
   }
 }
 
-ThemeData buildAppTheme(ReaderThemeMode mode) {
-  final p = LexiPalette.ofMode(mode);
+ThemeData buildAppTheme(
+  ReaderThemeMode mode, {
+  Brightness platformBrightness = Brightness.light,
+}) {
+  final p = LexiPalette.ofMode(mode, platformBrightness: platformBrightness);
   final base = ThemeData(
     useMaterial3: true,
     brightness: p.brightness,

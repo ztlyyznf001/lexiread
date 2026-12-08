@@ -150,6 +150,41 @@ class OfflineAiFallbackGenerator {
     );
   }
 
+  static AiParagraphTranslation translateParagraph({
+    required String articleId,
+    required int paragraphIndex,
+    required String paragraph,
+    required DictionaryService dictionary,
+  }) {
+    final keyTerms = dictionary.extractParagraphKeyTerms(
+      paragraph,
+      maxItems: 6,
+    );
+    final sentences = paragraph
+        .split(RegExp(r'(?<=[.!?])\s+'))
+        .where((s) => s.trim().isNotEmpty)
+        .length;
+    final buf = StringBuffer();
+    if (keyTerms.isNotEmpty) {
+      buf.writeln('离线词库双语精解（共 $sentences 句 · 命中 ${keyTerms.length} 个核心词/短语）：');
+      for (final term in keyTerms) {
+        buf.writeln('• ${term.word}（${term.partOfSpeech}）：${term.meaningZh}');
+      }
+      buf.write('提示：在设置/调试面板连接 GLM 后可自动升级为整段流畅意译并离线缓存。');
+    } else {
+      buf.write(
+        '该段共 $sentences 句，暂未连接 GLM 在线翻译；长按任意英文单词可即时查词或收词，配置 GLM 后支持整段智能意译。',
+      );
+    }
+    return AiParagraphTranslation(
+      articleId: articleId,
+      paragraphIndex: paragraphIndex,
+      translationZh: buf.toString().trim(),
+      model: 'offline-gloss-v1',
+      source: AiProviderSource.offlineRule,
+    );
+  }
+
   static ArticleAiEnrichment enrichArticle({
     required String articleId,
     required String title,

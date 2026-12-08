@@ -74,6 +74,14 @@ function seedDemoAnalyticsDb() {
     ['e27', 'ai_inference', 'u1', 'd1', 's3', '1.0.0', 'ios', 'wifi', now - 2 * day + 5000, { feature: 'article_enrich', model: 'glm-4-flash', source: 'glm_server', cache_hit: 0, latency_ms: 1420, total_tokens: 860, fallback_used: 0, article_id: 'art_biz_03' }],
     ['e28', 'quiz_submit', 'u1', 'd1', 's1', '1.0.0', 'ios', 'offline', now - 4 * day + 260000, { article_id: 'art_tech_01', difficulty: 'B2', score: 3, total_questions: 3, passed: 1, duration_ms: 34000, source: 'glm_server' }],
     ['e29', 'quiz_submit', 'u1', 'd1', 's4', '1.0.0', 'ios', 'wifi', now - 1 * day + 320000, { article_id: 'art_cul_01', difficulty: 'B1', score: 2, total_questions: 3, passed: 1, duration_ms: 29000, source: 'offline_rule' }],
+
+    // SM-2 Vocabulary Flashcard Reviews, Offline Audio Listen & Paragraph Translation
+    ['e30', 'vocab_review', 'u1', 'd1', 's4', '1.0.0', 'ios', 'offline', now - 1 * day + 410000, { word: 'pragmatic', rating: 'good', new_interval_days: 6, ease_factor: 2.5, review_count: 2, response_ms: 2300 }],
+    ['e31', 'vocab_review', 'u1', 'd1', 's4', '1.0.0', 'ios', 'offline', now - 1 * day + 418000, { word: 'idempotent', rating: 'hard', new_interval_days: 3, ease_factor: 2.36, review_count: 2, response_ms: 4800 }],
+    ['e32', 'vocab_review', 'u1', 'd1', 's5', '1.0.0', 'ios', 'offline', now - 3200000, { word: 'serendipity', rating: 'easy', new_interval_days: 4, ease_factor: 2.6, review_count: 1, response_ms: 1650 }],
+    ['e33', 'vocab_review', 'u1', 'd1', 's5', '1.0.0', 'ios', 'offline', now - 3180000, { word: 'cohort', rating: 'again', new_interval_days: 1, ease_factor: 2.3, review_count: 0, response_ms: 5200 }],
+    ['e34', 'tts_listen', 'u1', 'd1', 's5', '1.0.0', 'ios', 'offline', now - 3100000, { article_id: 'art_day_01', paragraphs_played: 4, speed_rate: 1.0, duration_ms: 46000 }],
+    ['e35', 'paragraph_translate', 'u1', 'd1', 's5', '1.0.0', 'ios', 'offline', now - 3050000, { article_id: 'art_day_01', paragraph_index: 0, source: 'offline_rule', cache_hit: 0, latency_ms: 3 }],
   ];
 
   for (const e of sampleEvents) {
@@ -223,6 +231,21 @@ const QUERIES = [
       UNION ALL
       SELECT * FROM quiz_perf
       ORDER BY dimension ASC;
+    `,
+  },
+  {
+    title: 'Query 5: SM-2 生词闪卡记忆保持率与评分分布',
+    sql: `
+      SELECT
+        COALESCE(json_extract(payload_json, '$.rating'), 'unknown') AS rating,
+        COUNT(*) AS review_cnt,
+        ROUND(AVG(CAST(json_extract(payload_json, '$.new_interval_days') AS REAL)), 1) AS avg_next_interval_days,
+        ROUND(AVG(CAST(json_extract(payload_json, '$.ease_factor') AS REAL)), 2) AS avg_ease_factor,
+        ROUND(AVG(CAST(json_extract(payload_json, '$.response_ms') AS REAL)), 0) AS avg_response_ms
+      FROM analytics_events
+      WHERE event_name = 'vocab_review'
+      GROUP BY rating
+      ORDER BY review_cnt DESC;
     `,
   },
 ];

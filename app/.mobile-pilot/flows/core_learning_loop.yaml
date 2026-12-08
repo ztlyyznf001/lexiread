@@ -1,0 +1,83 @@
+name: "core_learning_loop"
+bundleId: "com.lexiread.lexiread"
+steps:
+  - action: restart
+    bundleId: "com.lexiread.lexiread"
+  - action: wait_idle
+    timeoutMs: 5000
+  - action: assert_visible
+    text: "LexiRead"
+    timeoutMs: 5000
+  - action: tap
+    text: "科技"
+    settle: true
+  - action: tap
+    text: "Why Local-First Software"
+    settle: true
+  - action: assert_visible
+    text: "全文双语"
+    timeoutMs: 5000
+  - action: tap
+    text: "译"
+    settle: true
+  - action: assert_visible
+    text: "双语译文"
+    timeoutMs: 8000
+  - action: tap
+    x: 249
+    y: 90
+    settle: true
+  - action: assert_visible
+    text: "离线听书"
+    timeoutMs: 5000
+  - action: tap
+    x: 249
+    y: 90
+    settle: true
+  - action: tap
+    x: 28
+    y: 90
+    settle: true
+  - action: assert_visible
+    text: "LexiRead"
+    timeoutMs: 5000
+  - action: tap
+    text: "生词本"
+    settle: true
+  - action: assert_visible
+    text: "开始闪卡"
+    timeoutMs: 5000
+  - action: tap
+    text: "开始闪卡"
+    settle: true
+  - action: assert_visible
+    text: "SM-2 闪卡复习"
+    timeoutMs: 5000
+  - action: tap
+    text: "显示释义与语境"
+    settle: true
+  - action: assert_visible
+    text: "认识"
+    timeoutMs: 5000
+  - action: tap
+    x: 38
+    y: 96
+    settle: true
+  - action: tap
+    text: "洞察"
+    settle: true
+  - action: assert_visible
+    text: "阅读洞察"
+    timeoutMs: 5000
+  - action: swipe
+    direction: "up"
+    settle: true
+  - action: swipe
+    direction: "up"
+    settle: true
+  - action: assert_visible
+    text: "生词本 SM-2 记忆分布"
+    timeoutMs: 5000
+  - action: assert_visible
+    text: "AI 助读、听书与测验效能"
+    timeoutMs: 5000

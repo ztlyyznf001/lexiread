@@ -160,7 +160,7 @@ class _ArticleImportScreenState extends ConsumerState<ArticleImportScreen> {
   @override
   Widget build(BuildContext context) {
     final prefs = ref.watch(readerPreferencesProvider);
-    final palette = LexiPalette.ofMode(prefs.themeMode);
+    final palette = LexiPalette.of(context, prefs.themeMode);
     final ai = ref.watch(aiServiceProvider);
 
     return Scaffold(

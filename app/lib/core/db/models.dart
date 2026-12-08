@@ -225,6 +225,11 @@ class VocabularyEntry {
     this.syncStatus = 'pending',
     required this.createdAt,
     required this.updatedAt,
+    this.easeFactor = 2.5,
+    this.intervalDays = 0,
+    this.reviewCount = 0,
+    this.nextReviewAt = 0,
+    this.lastReviewedAt,
   });
 
   final String id;
@@ -246,6 +251,56 @@ class VocabularyEntry {
   final String syncStatus;
   final int createdAt;
   final int updatedAt;
+  final double easeFactor;
+  final int intervalDays;
+  final int reviewCount;
+  final int nextReviewAt;
+  final int? lastReviewedAt;
+
+  bool isDueForReview([int? nowMs]) =>
+      nextReviewAt <= (nowMs ?? DateTime.now().millisecondsSinceEpoch);
+
+  bool get isMastered => intervalDays >= 6 && reviewCount >= 2;
+
+  VocabularyEntry copyWith({
+    bool? isDeleted,
+    int? deletedAt,
+    int? version,
+    String? syncStatus,
+    int? updatedAt,
+    double? easeFactor,
+    int? intervalDays,
+    int? reviewCount,
+    int? nextReviewAt,
+    int? lastReviewedAt,
+  }) {
+    return VocabularyEntry(
+      id: id,
+      userId: userId,
+      word: word,
+      wordNormalized: wordNormalized,
+      phonetic: phonetic,
+      partOfSpeech: partOfSpeech,
+      meaningZh: meaningZh,
+      meaningEn: meaningEn,
+      exampleSentence: exampleSentence,
+      articleId: articleId,
+      paragraphIndex: paragraphIndex,
+      contextSentence: contextSentence,
+      articleTitle: articleTitle,
+      isDeleted: isDeleted ?? this.isDeleted,
+      deletedAt: deletedAt ?? this.deletedAt,
+      version: version ?? this.version,
+      syncStatus: syncStatus ?? this.syncStatus,
+      createdAt: createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      easeFactor: easeFactor ?? this.easeFactor,
+      intervalDays: intervalDays ?? this.intervalDays,
+      reviewCount: reviewCount ?? this.reviewCount,
+      nextReviewAt: nextReviewAt ?? this.nextReviewAt,
+      lastReviewedAt: lastReviewedAt ?? this.lastReviewedAt,
+    );
+  }
 
   factory VocabularyEntry.fromDb(Map<String, Object?> map) {
     return VocabularyEntry(
@@ -268,6 +323,11 @@ class VocabularyEntry {
       syncStatus: map['sync_status'] as String? ?? 'pending',
       createdAt: map['created_at'] as int,
       updatedAt: map['updated_at'] as int,
+      easeFactor: (map['ease_factor'] as num?)?.toDouble() ?? 2.5,
+      intervalDays: (map['interval_days'] as num?)?.toInt() ?? 0,
+      reviewCount: (map['review_count'] as num?)?.toInt() ?? 0,
+      nextReviewAt: (map['next_review_at'] as num?)?.toInt() ?? 0,
+      lastReviewedAt: (map['last_reviewed_at'] as num?)?.toInt(),
     );
   }
 
@@ -291,6 +351,11 @@ class VocabularyEntry {
       'sync_status': syncStatus,
       'created_at': createdAt,
       'updated_at': updatedAt,
+      'ease_factor': easeFactor,
+      'interval_days': intervalDays,
+      'review_count': reviewCount,
+      'next_review_at': nextReviewAt,
+      'last_reviewed_at': lastReviewedAt,
     };
   }
 }

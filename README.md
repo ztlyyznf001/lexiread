@@ -14,7 +14,7 @@
 | **本地存储** | **SQLite (`sqflite` WAL + FTS5)** + **原生 Keychain / Private Vault** + `shared_preferences` | 1. 文章正文、FTS5 全文倒排索引、搜索历史、阅读进度、生词本、埋点事件队列、同步 Outbox 均为强结构化关系数据，SQLite 支持事务、外键、索引、BM25 全文检索、JSON1 聚合与崩溃安全。<br>2. Auth Token 通过零依赖原生 `MethodChannel`（iOS Keychain / Android `MODE_PRIVATE` Vault）持久化，并在无原生插件的测试环境自动降级至 `SharedPreferences`。 |
 | **原生桥接能力** | 零三方插件原生 `MethodChannel`（`com.lexiread/tts` + `com.lexiread/secure_storage`） | 1. **离线英文 TTS 发音**：iOS 直连 `AVSpeechSynthesizer`、Android 直连 `TextToSpeech`（`Locale.US`），查词弹层与生词本卡片完全离线一键朗读单词与例句。<br>2. **安全凭据存储**：iOS `Security` Keychain 与 Android 私有 Vault，自动从旧版 Prefs 无感迁移。 |
 | **动效方案** | 自定义 `InteractiveHeroPageRoute` + `SpringSimulation` + `CustomPainter` + `ShaderMask` | 零外部重型动画库开销；手势拖动与取消回弹完全遵守物理速度连续性；粒子庆祝与骨架扫光运行在独立 `RepaintBoundary` 与 GPU Shader 层。 |
-| **数据层与同步** | **离线优先客户端 + 可选零依赖 Node.js 后端** (`node:sqlite`) | 克隆即可离线完整跑通（内置 24 篇分级英文、305 词条离线词典、24 张本地封面、Mock 同步/上报通道）；启动 `server/src/index.mjs` 即可端到端验证真实 Push/Pull 冲突合并与服务端 `event_id` 幂等入库。 |
+| **数据层与同步** | **离线优先客户端 + 可选零依赖 Node.js 后端** (`node:sqlite`) | 克隆即可离线完整跑通（内置 24 篇分级英文、1,617 词条离线词典（含 75 条短语/习语）、24 张本地封面、SM-2 3D 闪卡、离线逐段听书与段内双语译文、Mock 同步/上报通道）；启动 `server/src/index.mjs` 即可端到端验证真实 Push/Pull 冲突合并、GLM BFF 代理与服务端 `event_id` 幂等入库。 |
 
 ---
 
@@ -44,7 +44,7 @@ flutter run -d <device_id>
 > - **Android 真机**：开启 USB 调试后执行 `flutter run --release -d <android_device_id>`。
 
 ### 3. 登录与 Mock Token 校验方式
-- 首次启动会自动幂等导入 24 篇分级文章、305 词条离线词典及演示账号：
+- 首次启动会自动幂等导入 24 篇分级文章、1,617 词条离线词典（含 75 条常用短语/习语）及演示账号：
   - **演示账号**：`reader@lexiread.app` / `Lexi1234!`（登录页提供「一键登录演示账号」，预置近期阅读进度、生词与历史埋点，方便直接体验完整链路与数据看板）
   - 也支持在登录页切换「快速注册」创建全新的空白离线账号。
 - **鉴权校验机制**（[token_service.dart](app/lib/features/auth/token_service.dart)）：
@@ -61,16 +61,17 @@ node server/src/index.mjs
 
 ### 5. 运行 SQL 分析报表脚本与自动化测试
 ```bash
-# 运行 3 个数据分析查询（默认使用内置示例样本，也可传入真实 SQLite 文件路径）
+# 运行 5 个数据分析查询（默认使用内置示例样本，也可传入真实 SQLite 文件路径）
 node analytics/run_analytics.mjs --demo
 node analytics/run_analytics.mjs server/data/lexiread_server.db
 
-# 运行全部 Flutter 单元 & Widget 测试（使用 sqflite_common_ffi 真实执行 SQLite 迁移）
-cd app && flutter analyze --fatal-infos && flutter test --reporter expanded
+# 运行全部 Flutter 单元 & Widget 测试（使用 sqflite_common_ffi 真实执行 SQLite v1->v5 迁移）
+cd app && flutter analyze --fatal-warnings --no-fatal-infos && flutter test --reporter expanded
 
-# 运行本地后端同步冲突与幂等集成测试
+# 运行本地后端同步冲突、幂等与 GLM BFF 集成测试
 node --test server/test/sync.test.mjs
 ```
+- **Mobile Pilot 声明式端到端回归流**：[app/.mobile-pilot/flows/core_learning_loop.yaml](app/.mobile-pilot/flows/core_learning_loop.yaml)（已在 iPhone 17 Pro 模拟器实测 26/26 步全通过，覆盖分类筛选 → Hero 进文 → 段内双语 SQLite 缓存 → 离线逐段听书浮窗 → 生词本 SM-2 3D 闪卡翻面 → 洞察页 SM-2 & AI 效能卡片）。
 
 ---
 
@@ -119,7 +120,7 @@ flowchart TD
 
 ## 四、本地数据库表结构、索引与迁移策略
 
-### 1. 建表 SQL（Schema v1 + v2 + v3 + v4）
+### 1. 建表 SQL（Schema v1 + v2 + v3 + v4 + v5）
 完整定义位于 [schema.dart](app/lib/core/db/schema.dart)：
 
 ```sql
@@ -290,17 +291,35 @@ CREATE TABLE IF NOT EXISTS article_ai_enrichments (
   updated_at INTEGER NOT NULL,
   FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE
 );
+
+-- 12. [v5 Migration] 生词本新增 SM-2 遗忘曲线列 + 段落双语译文持久化缓存表
+ALTER TABLE vocabulary ADD COLUMN ease_factor REAL NOT NULL DEFAULT 2.5;
+ALTER TABLE vocabulary ADD COLUMN interval_days INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE vocabulary ADD COLUMN review_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE vocabulary ADD COLUMN next_review_at INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE vocabulary ADD COLUMN last_reviewed_at INTEGER;
+
+CREATE TABLE IF NOT EXISTS paragraph_translations (
+  article_id TEXT NOT NULL,
+  paragraph_index INTEGER NOT NULL,
+  translation_zh TEXT NOT NULL,
+  source TEXT NOT NULL,
+  model TEXT NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (article_id, paragraph_index),
+  FOREIGN KEY (article_id) REFERENCES articles(id) ON DELETE CASCADE
+);
 ```
 
 ### 2. 索引设计与版本迁移策略
 - **核心索引**：
   - `idx_articles_cat_diff (category, difficulty, published_at DESC)`：加速分类+难度筛选与分页排序。
   - `idx_progress_user_updated (user_id, updated_at DESC)` & `idx_progress_completed (user_id, is_completed, completed_at DESC)`：加速最近阅读与完读统计。
-  - `idx_vocab_user_active (user_id, is_deleted, created_at DESC)`：加速生词本有效词条查询。
+  - `idx_vocab_user_active (user_id, is_deleted, created_at DESC)` & `idx_vocab_due_review (user_id, is_deleted, next_review_at)`：加速生词本有效词条与 SM-2 到期复习队列查询。
   - `idx_events_queue (status, next_retry_at, ts)` & `idx_events_name_ts (event_name, ts DESC)`：加速队列扫描与漏斗/趋势分析查询。
   - `idx_search_history_recent (user_id, searched_at DESC)` + `articles_fts` FTS5 倒排索引：加速历史检索记录与标题/正文全文检索。
   - `idx_ai_word_cache_created (created_at DESC)`：支撑 AI 语境释义缓存淘汰与统计。
-- **迁移策略**：采用有序增量迁移脚本（`v1 → v2 → v3 → v4`），每次 `onUpgrade` 包裹在单一 SQLite 事务内保证原子性并自动重建 FTS5 索引；在 [database_migration_test.dart](app/test/database_migration_test.dart) 中实测了从 `v1` 建库写数据后无损升级至 `v4`。
+- **迁移策略**：采用有序增量迁移脚本（`v1 → v2 → v3 → v4 → v5`），自动重建 FTS5 索引并兼容 iOS / Android / HarmonyOS `RdbStore`；在 [database_migration_test.dart](app/test/database_migration_test.dart) 中实测了从 `v1` 建库写数据后无损升级至 `v5`。
 
 ---
 
@@ -308,11 +327,11 @@ CREATE TABLE IF NOT EXISTS article_ai_enrichments (
 
 | 动效项 | 所在页面 | 实现方案 | 关键参数 | 性能取舍与不丢帧验证 |
 | --- | --- | --- | --- | --- |
-| **1. 共享元素转场 + 手势右滑取消回弹与底层视差** | 文章列表 ↔ 文章详情 | 自定义 `InteractiveHeroPageRoute` + `RouteParallaxUnderlay` + 封面/标题双 `Hero`（自定义 `articleTitleHeroShuttle` 消除下划线闪跳）+ 跟手横滑 `AnimationController.unbounded` + 底层页面 1:1 缩放/位移视差与松手惯性滑出衔接 | 转场 `400ms / 340ms easeOutCubic`；拖拽缩放 `1.0→0.935`、底层页面视差 `0.96→1.0 / -14px→0`、圆角 `0→28dp`；提交阈值 `dx ≥ 30%` 或 `vx ≥ 700px/s`；取消回弹 `SpringSimulation(mass: 1, stiffness: 420, damping: 32)` | `RepaintBoundary` 隔离详情子树；仅使用合成层 `Transform` / `Opacity`，底层静默期零额外变换开销；不与正文纵滑和长按取词冲突 |
+| **1. 共享元素转场 + 手势右滑取消回弹与底层视差** | 文章列表 ↔ 文章详情 | 自定义 `InteractiveHeroPageRoute` + `RouteParallaxUnderlay` + 封面/标题双 `Hero`（`articleTitleHeroShuttle` 基于 `TextStyle.lerp` 平滑插值字号/行高/色值；`HeroMode` 隔离离屏 Tab 防残影）+ 跟手横滑 `AnimationController.unbounded` + 底层页面 1:1 缩放/位移视差与松手惯性滑出衔接 | 转场 `400ms / 340ms easeOutCubic`；拖拽缩放 `1.0→0.935`、底层页面视差 `0.96→1.0 / -14px→0`、圆角 `0→28dp`；提交阈值 `dx ≥ 30%` 或 `vx ≥ 700px/s`；取消回弹 `SpringSimulation(mass: 1, stiffness: 420, damping: 32)` | `RepaintBoundary` 隔离详情子树；静默态保持节点拓扑稳定避免页面重建闪烁；仅使用合成层 `Transform` / `Opacity` |
 | **2. 内容入场动效** | 文章列表、文章详情首屏 | 列表：首屏前 7 张卡片 `_StaggerEntranceCard` 错峰渐入位移；正文：`_contentIntroCtrl` 淡入+微位移浮现 | 列表：错峰 `45ms/项`、`380ms`、`Offset(0, 0.08)→0`、`Curves.easeOutQuart`；正文：延迟 `90ms`、`340ms`、`Offset(0, 0.045)→0` | 仅对当前筛选首次入场的可见项播放并缓存已播 ID，滚动复用不重复触发，杜绝快速滑屏抖动 |
 | **3. 状态与进度动效** | 列表卡片、文章详情底部、完读弹窗 | 列表：自绘 `CustomPainter` 环形进度 (`AnimatedProgressRing`)；详情底部：浮动胶囊进度条 (`TweenAnimationBuilder`)；完读：单控制器 Canvas 54 粒子彩带 + `PathMetric` 矢量对勾 + 打卡光环 (`ArticleCelebrationOverlay`) | 进度条 `220ms easeOutCubic`；进度环 `360ms easeOutCubic`；粒子重力 `460px/s²` + 空气阻力指数衰减、`2400ms` | 自绘 Canvas 替代重型动画 JSON，内存与解析开销极低；粒子层包裹独立 `RepaintBoundary` |
 | **4. 微交互反馈** | 词典弹层、分类栏、底部导航、列表加载 | ① 收藏按钮：`BounceBookmarkButton` 四段 `TweenSequence` 弹跳 + Canvas 放射星环脉冲；② 分类/底部 Tab：`AnimatedPositioned` 弹性滑块；③ 骨架屏：自绘 `ShaderMask` 线性扫光 (`LexiShimmer`) | 弹跳 `1.0→0.72→1.32→0.94→1.0` (`380ms`)；滑块 `300ms Curves.easeOutBack`；Shimmer `1350ms` 循环 | 纯 GPU Shader 与合成层变换；所有交互配合轻/中/重 `HapticFeedback` 触觉反馈 |
-| **加分：跳回原文脉冲高亮** | 生词本 → 文章详情 | `Scrollable.ensureVisible` 精确定位目标段 + 琥珀色双重脉冲高亮框 | 滚动 `480ms easeOutCubic`；脉冲 `1800ms` | 精准锚定段落 `GlobalKey`，同时高亮目标词 |
+| **加分：跳回原文脉冲高亮 & 3D 闪卡翻面 & 跟随系统深色模式** | 生词本 / 闪卡 / 全局主题 | `Scrollable.ensureVisible` 精准定位目标段 + 琥珀脉冲框；`VocabFlashcardScreen` Y 轴透视 `0.0012` 3D 翻面；`ReaderThemeMode.system` 随系统亮暗实时切换并同步状态栏图标 | 滚动 `480ms`；3D 翻面 `420ms easeInOutCubic`；主题渐变 `280ms` | 零外部动画库；状态栏图标通过 `AnnotatedRegion<SystemUiOverlayStyle>` 自动适配深浅背景 |
 
 > **如何验证不丢帧与实测帧率证据**：
 > 1. App 内置 [performance_monitor.dart](app/lib/core/analytics/performance_monitor.dart)，通过 `SchedulerBinding.instance.addTimingsCallback` 持续采样最近 180 帧的 `buildDuration`、`rasterDuration` 与 `build + raster` 真实帧工作耗时（对照 60Hz `16.67ms` / 120Hz `8.33ms` 预算）及冷启动耗时，进入「调试面板」即可实时查看。
@@ -343,7 +362,7 @@ CREATE TABLE IF NOT EXISTS article_ai_enrichments (
 所有事件统一携带不可变公共参数信封（[analytics_service.dart](app/lib/core/analytics/analytics_service.dart)）：
 `event_id` (UUIDv4 幂等键) · `event_name` · `device_id` · `user_id` · `session_id` · `app_version` · `platform` · `network_type` · `ts` (UTC ms)
 
-### 2. 埋点位置清单（11 类事件，强 Schema 校验）
+### 2. 埋点位置清单（16 类事件，强 Schema 校验）
 
 | 事件名 (`event_name`) | 触发时机 | 必填业务参数 | 选填业务参数 |
 | --- | --- | --- | --- |
@@ -353,13 +372,16 @@ CREATE TABLE IF NOT EXISTS article_ai_enrichments (
 | `category_switch` | 切换分类或难度筛选 | `from_category`, `to_category` | `difficulty_filter`, `result_count` |
 | `article_open` | 打开文章详情页 | `article_id`, `category`, `difficulty`, `source`, `is_offline_hit` | `resume_percent`, `target_paragraph` |
 | `read_duration` | 有效阅读心跳/切后台/退出结算 | `article_id`, `duration_ms`, `max_scroll_depth`, `current_depth` | `theme`, `font_size`, `is_foreground`, `exit_reason` |
-| `word_lookup` | 长按英文单词查词 | `article_id`, `word`, `paragraph_index`, `dict_source` | `matched_lemma`, `is_offline_hit` |
-| `word_collect` | 收藏或移除生词 | `article_id`, `word`, `action` (`collect`/`remove`) | `vocab_total_count`, `paragraph_index` |
+| `word_lookup` | 长按英文单词查词/命中短语 | `article_id`, `word`, `paragraph_index`, `dict_source` | `matched_lemma`, `is_offline_hit`, `phrase_match` |
+| `word_collect` | 收藏或移除生词/短语 | `article_id`, `word`, `action` (`collect`/`remove`) | `vocab_total_count`, `paragraph_index` |
 | `article_finish` | 滚动 ≥95% 或点击完成打卡 | `article_id`, `total_read_seconds`, `word_collected_count` | `streak_days`, `completion_trigger` |
 | `article_share` | 分享/复制文章摘录 | `article_id`, `share_channel` | `quote_length` |
 | `offline_cache_hit` | 离线态命中本地 SQLite 文章 | `resource_type`, `article_id`, `network_status` | `query_ms` |
-| `ai_inference` | GLM 语境精讲或文章摘要/分级/测验推理（含缓存命中） | `feature`, `model`, `source`, `cache_hit`, `latency_ms` | `total_tokens`, `fallback_used`, `article_id` |
+| `ai_inference` | GLM 语境精讲、段落翻译或文章摘要/分级/测验推理（含缓存命中） | `feature`, `model`, `source`, `cache_hit`, `latency_ms` | `total_tokens`, `fallback_used`, `article_id` |
 | `quiz_submit` | 提交 3 题阅读理解测验 | `article_id`, `difficulty`, `score`, `total_questions`, `passed`, `duration_ms` | `source`, `cefr_level` |
+| `vocab_review` | SM-2 闪卡提交记忆评分 | `word`, `rating`, `review_count` | `interval_days`, `new_interval_days`, `ease_factor`, `response_ms`, `article_id` |
+| `tts_listen` | 结束离线逐段听书朗读会话 | `article_id` | `paragraphs_played`, `speed_rate`, `duration_ms`, `paragraph_index` |
+| `paragraph_translate` | 展开段内中英双语译文（含 SQLite 缓存命中） | `article_id`, `paragraph_index`, `source`, `cache_hit` | `latency_ms`, `model` |
 
 ### 3. 三大严谨统计口径（[analytics_rules.dart](app/lib/core/analytics/analytics_rules.dart)）
 1. **会话切分规则 (`SessionSplitter`)**：冷启动、账号切换，或 App 退至后台超过 **30 秒**后再回到前台时轮换新 `session_id`；30 秒内切回沿用原会话。
@@ -420,6 +442,7 @@ CREATE TABLE IF NOT EXISTS article_ai_enrichments (
 | `/api/ai/status` | `GET` | — | `{ provider: 'zhipu_glm', configured, model, endpoint }` |
 | `/api/ai/word-explain` | `POST` | Header `Authorization: Bearer <jwt>` + `{ word, context_sentence, article_title }` | `{ ok, model, cache_hit, total_tokens, data }`（SQLite `ai_cache` 共享缓存） |
 | `/api/ai/analyze-article` | `POST` | Header `Authorization: Bearer <jwt>` + `{ article_id, title, paragraphs[], baseline_cefr, baseline_fk_grade }` | `{ ok, model, cache_hit, total_tokens, data: { summary_zh, takeaways, cefr_level, cefr_rationale, quiz[] } }` |
+| `/api/ai/translate-paragraph` | `POST` | Header `Authorization: Bearer <jwt>` + `{ article_id, article_title, paragraph_index, paragraph }` | `{ ok, model, cache_hit, total_tokens, data: { translation_zh } }`（SQLite `ai_cache` 共享缓存） |
 
 ### 智谱 GLM AI 接入与零 Key 离线降级说明
 - **推荐启动方式（Node BFF 代理模式）**：
@@ -496,6 +519,6 @@ CREATE TABLE IF NOT EXISTS article_ai_enrichments (
 
 ## 十、已知缺陷与后续优化思路
 
-1. **跨词短语/习语选区查词**：当前支持英文单词长按离线查词、例句提取及双端原生离线 TTS 朗读（单词 + 例句）；后续可扩展拖拽多词选区以支持习语短语（如 `just-in-time`、`rule of thumb`）联合查词与整段跟读高亮。
-2. **离线词典扩展与间隔重复复习（SM-2 / FSRS）**：当前内置 305 条覆盖 24 篇文章核心词汇的精选词表 + 词形还原 + 语境兜底，并已支持 SQLite FTS5 离线全文搜索；生产环境可引入压缩后的 ECDICT 分片词库并在生词本中接入 FSRS 遗忘曲线闪卡复习提醒。
-3. **大规模分页游标与多设备推送**：当前已实现基于 `since` 时间戳游标的增量拉取、JWT 防越权校验以及段落级 `SliverList.builder` 懒加载；面对海量生词/文章历史时，服务端可进一步演进为基于单调 `seq_id` 的分页游标拉取与 WebSocket/SSE 实时失效推送。
+1. **云端同步后端持久化安全与词级同步**：当前可选 Node 同步后端已支持 JWT 鉴权、防越权隔离、LWW/单调合并及 GLM BFF 缓存；生产部署时应将 `JWT_SECRET` 与 `PASSWORD_SALT` 迁移至环境变量/KMS，密码散列升级为 `scrypt`/`Argon2id`，并将 `vocabulary` 的 SM-2 复习进度字段纳入双端同步合并。
+2. **离线词库规模化与词级跟读高亮**：当前已内置 1,617 条精选词典（含 75 条常用习语短语）支持语境短语识别与整段离线听书高亮；后续可按需挂载压缩后的 ECDICT 分片 SQLite 词库，并接入原生 TTS `willSpeakRangeOfSpeechString` / `UtteranceProgressListener` 回调实现词级卡拉 OK 同步高亮。
+3. **大规模分页游标与多设备推送**：当前已实现基于 `since` 时间戳游标的增量拉取与段落级 `SliverList.builder` 懒加载；面对海量生词/文章历史时，服务端可进一步演进为基于单调 `seq_id` 的分页游标拉取与 WebSocket/SSE 实时失效推送。

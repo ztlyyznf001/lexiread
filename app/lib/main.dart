@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -127,22 +128,58 @@ class _LexiReadAppState extends ConsumerState<LexiReadApp> {
     final prefs = ref.watch(readerPreferencesProvider);
     final auth = ref.watch(authProvider);
 
+    final isSystem = prefs.themeMode == ReaderThemeMode.system;
+    final lightTheme = buildAppTheme(
+      isSystem ? ReaderThemeMode.light : prefs.themeMode,
+      platformBrightness: Brightness.light,
+    );
+    final darkTheme = buildAppTheme(
+      isSystem ? ReaderThemeMode.dark : prefs.themeMode,
+      platformBrightness: Brightness.dark,
+    );
+    final materialThemeMode = isSystem
+        ? ThemeMode.system
+        : (prefs.themeMode == ReaderThemeMode.dark
+              ? ThemeMode.dark
+              : ThemeMode.light);
+
     return MaterialApp(
       title: 'LexiRead',
       debugShowCheckedModeBanner: false,
-      theme: buildAppTheme(prefs.themeMode),
-      home: auth.isInitializing
-          ? Scaffold(
-              backgroundColor: LexiPalette.ofMode(prefs.themeMode).background,
+      theme: lightTheme,
+      darkTheme: darkTheme,
+      themeMode: materialThemeMode,
+      builder: (context, child) {
+        final palette = LexiPalette.of(context, prefs.themeMode);
+        final isDark = palette.brightness == Brightness.dark;
+        final overlayStyle = SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+          statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+          systemNavigationBarColor: palette.surface,
+          systemNavigationBarIconBrightness: isDark
+              ? Brightness.light
+              : Brightness.dark,
+        );
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: overlayStyle,
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
+      home: Builder(
+        builder: (context) {
+          final palette = LexiPalette.of(context, prefs.themeMode);
+          if (auth.isInitializing) {
+            return Scaffold(
+              backgroundColor: palette.background,
               body: Center(
-                child: CircularProgressIndicator(
-                  color: LexiPalette.ofMode(prefs.themeMode).accent,
-                ),
+                child: CircularProgressIndicator(color: palette.accent),
               ),
-            )
-          : auth.isAuthenticated
-          ? const HomeShell()
-          : const LoginScreen(),
+            );
+          }
+          return auth.isAuthenticated ? const HomeShell() : const LoginScreen();
+        },
+      ),
     );
   }
 }

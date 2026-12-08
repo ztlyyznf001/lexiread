@@ -434,8 +434,20 @@ Widget articleCoverHeroShuttle(
   );
 }
 
+Text? _extractHeroText(Widget widget) {
+  if (widget is Text) return widget;
+  if (widget is Material && widget.child != null) {
+    return _extractHeroText(widget.child!);
+  }
+  if (widget is DefaultTextStyle) {
+    return _extractHeroText(widget.child);
+  }
+  return null;
+}
+
 /// Shared Hero shuttle helper for headlines: prevents yellow underline flash and
-/// cleanly interpolates headline typography between card and reader header.
+/// smoothly interpolates typography (`fontSize`, `height`, `letterSpacing`, `color`)
+/// between the feed card and reader header via [TextStyle.lerp].
 Widget articleTitleHeroShuttle(
   BuildContext flightContext,
   Animation<double> animation,
@@ -443,15 +455,50 @@ Widget articleTitleHeroShuttle(
   BuildContext fromHeroContext,
   BuildContext toHeroContext,
 ) {
+  final fromHero = fromHeroContext.widget as Hero;
   final toHero = toHeroContext.widget as Hero;
+  final fromText = _extractHeroText(fromHero.child);
+  final toText = _extractHeroText(toHero.child);
+
+  if (fromText == null || toText == null || fromText.data == null) {
+    return Material(
+      type: MaterialType.transparency,
+      child: DefaultTextStyle.merge(
+        style: const TextStyle(decoration: TextDecoration.none),
+        child: SingleChildScrollView(
+          physics: const NeverScrollableScrollPhysics(),
+          child: toHero.child,
+        ),
+      ),
+    );
+  }
+
+  final fromStyle = (fromText.style ?? const TextStyle()).copyWith(
+    decoration: TextDecoration.none,
+  );
+  final toStyle = (toText.style ?? const TextStyle()).copyWith(
+    decoration: TextDecoration.none,
+  );
+
   return Material(
     type: MaterialType.transparency,
-    child: DefaultTextStyle.merge(
-      style: const TextStyle(decoration: TextDecoration.none),
-      child: SingleChildScrollView(
-        physics: const NeverScrollableScrollPhysics(),
-        child: toHero.child,
-      ),
+    child: AnimatedBuilder(
+      animation: animation,
+      builder: (context, _) {
+        final rawT = flightDirection == HeroFlightDirection.push
+            ? animation.value
+            : (1.0 - animation.value);
+        final t = Curves.easeInOutCubic.transform(rawT.clamp(0.0, 1.0));
+        final morphedStyle = TextStyle.lerp(fromStyle, toStyle, t);
+        return SingleChildScrollView(
+          physics: const NeverScrollableScrollPhysics(),
+          child: Text(
+            fromText.data!,
+            style: morphedStyle,
+            overflow: TextOverflow.fade,
+          ),
+        );
+      },
     ),
   );
 }

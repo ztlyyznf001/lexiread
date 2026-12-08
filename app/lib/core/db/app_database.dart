@@ -95,6 +95,11 @@ class AppDatabase {
               await db.execute(sql);
             }
           }
+          if (version >= 5) {
+            for (final sql in kSchemaV5MigrationStatements) {
+              await db.execute(sql);
+            }
+          }
         },
         onUpgrade: (db, oldVersion, newVersion) async {
           if (oldVersion < 2 && newVersion >= 2) {
@@ -110,6 +115,11 @@ class AppDatabase {
           }
           if (oldVersion < 4 && newVersion >= 4) {
             for (final sql in kSchemaV4MigrationStatements) {
+              await db.execute(sql);
+            }
+          }
+          if (oldVersion < 5 && newVersion >= 5) {
+            for (final sql in kSchemaV5MigrationStatements) {
               await db.execute(sql);
             }
           }

@@ -12,7 +12,10 @@ enum AnalyticsEventName {
   articleShare('article_share'),
   offlineCacheHit('offline_cache_hit'),
   aiInference('ai_inference'),
-  quizSubmit('quiz_submit');
+  quizSubmit('quiz_submit'),
+  vocabReview('vocab_review'),
+  ttsListen('tts_listen'),
+  paragraphTranslate('paragraph_translate');
 
   const AnalyticsEventName(this.wireName);
   final String wireName;
@@ -76,7 +79,7 @@ class AnalyticsSchemaRegistry {
     ),
     AnalyticsEventName.wordLookup: EventSchemaRule(
       requiredKeys: {'article_id', 'word', 'paragraph_index', 'dict_source'},
-      optionalKeys: {'matched_lemma', 'is_offline_hit'},
+      optionalKeys: {'matched_lemma', 'is_offline_hit', 'phrase_match'},
     ),
     AnalyticsEventName.wordCollect: EventSchemaRule(
       requiredKeys: {'article_id', 'word', 'action'},
@@ -112,6 +115,32 @@ class AnalyticsSchemaRegistry {
         'duration_ms',
       },
       optionalKeys: {'source', 'cefr_level'},
+    ),
+    AnalyticsEventName.vocabReview: EventSchemaRule(
+      requiredKeys: {'word', 'rating', 'review_count'},
+      optionalKeys: {
+        'interval_days',
+        'new_interval_days',
+        'ease_factor',
+        'response_ms',
+        'article_id',
+      },
+    ),
+    AnalyticsEventName.ttsListen: EventSchemaRule(
+      requiredKeys: {'article_id'},
+      optionalKeys: {
+        'action',
+        'paragraph_index',
+        'paragraphs_played',
+        'speed',
+        'speed_rate',
+        'duration_ms',
+        'total_paragraphs',
+      },
+    ),
+    AnalyticsEventName.paragraphTranslate: EventSchemaRule(
+      requiredKeys: {'article_id', 'paragraph_index', 'source', 'cache_hit'},
+      optionalKeys: {'latency_ms', 'model'},
     ),
   };
 

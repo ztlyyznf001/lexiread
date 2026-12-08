@@ -6,6 +6,7 @@ import 'package:lexiread/core/db/models.dart';
 import 'package:lexiread/core/network/network_state.dart';
 import 'package:lexiread/core/sync/sync_engine.dart';
 import 'package:lexiread/features/articles/article_repository.dart';
+import 'package:lexiread/features/vocabulary/sm2_scheduler.dart';
 import 'package:lexiread/features/vocabulary/vocabulary_repository.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -91,6 +92,39 @@ void main() {
       expect(indexes.length, 4);
 
       await v4Db.close();
+
+      // Step 4: Re-open at v5 and verify SM-2 columns + paragraph_translations table
+      final v5Db = AppDatabase(
+        customDbPath: dbPath,
+        customFactory: databaseFactoryFfi,
+        targetVersion: 5,
+      );
+      final rawV5 = await v5Db.database;
+      final v5Tables = await rawV5.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'paragraph_translations'",
+      );
+      expect(v5Tables.length, 1);
+
+      final vocabCols = (await rawV5.rawQuery(
+        'PRAGMA table_info(vocabulary)',
+      )).map((r) => r['name'] as String).toSet();
+      expect(
+        vocabCols,
+        containsAll([
+          'ease_factor',
+          'interval_days',
+          'review_count',
+          'next_review_at',
+          'last_reviewed_at',
+        ]),
+      );
+
+      final v5Indexes = await rawV5.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_vocab_due_review'",
+      );
+      expect(v5Indexes.length, 1);
+
+      await v5Db.close();
     },
   );
 
@@ -215,6 +249,30 @@ void main() {
       active = await vocabRepo.fetchActiveVocabulary('u_test');
       expect(active.length, 1);
       expect(active.first.version, 3);
+
+      // SM-2 review updates interval, ease factor, review_count & next_review_at
+      final r1 = await vocabRepo.recordReview(
+        userId: 'u_test',
+        entry: active.first,
+        rating: Sm2Rating.good,
+      );
+      expect(r1.reviewCount, 1);
+      expect(r1.intervalDays, 1);
+      expect(r1.nextReviewAt, greaterThan(0));
+
+      final r2 = await vocabRepo.recordReview(
+        userId: 'u_test',
+        entry: r1,
+        rating: Sm2Rating.good,
+      );
+      expect(r2.reviewCount, 2);
+      expect(r2.intervalDays, 6);
+      expect(r2.isMastered, isTrue);
+
+      final reloaded = await vocabRepo.fetchActiveVocabulary('u_test');
+      expect(reloaded.first.reviewCount, 2);
+      expect(reloaded.first.intervalDays, 6);
+      expect(reloaded.first.isMastered, isTrue);
 
       await appDb.close();
     },

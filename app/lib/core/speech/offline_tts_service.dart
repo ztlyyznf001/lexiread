@@ -20,10 +20,30 @@ class OfflineTtsService {
     return _invokeSpeak(text: clean, language: language, rate: 0.88);
   }
 
-  Future<bool> speakSentence(String sentence, {String language = 'en-US'}) {
+  Future<bool> speakSentence(
+    String sentence, {
+    String language = 'en-US',
+    double rate = 0.94,
+  }) {
     final clean = sentence.trim();
     if (clean.isEmpty) return Future.value(false);
-    return _invokeSpeak(text: clean, language: language, rate: 0.94);
+    return _invokeSpeak(
+      text: clean,
+      language: language,
+      rate: rate.clamp(0.5, 1.8),
+    );
+  }
+
+  /// Speaks an entire English paragraph at configurable speed (`0.75x` / `1.0x` / `1.25x`).
+  Future<bool> speakParagraph(
+    String paragraph, {
+    String language = 'en-US',
+    double speedMultiplier = 1.0,
+  }) {
+    final clean = paragraph.trim();
+    if (clean.isEmpty) return Future.value(false);
+    final rate = (0.94 * speedMultiplier).clamp(0.55, 1.65);
+    return _invokeSpeak(text: clean, language: language, rate: rate);
   }
 
   Future<void> stop() async {

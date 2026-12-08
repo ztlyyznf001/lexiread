@@ -92,7 +92,7 @@ class _HomeShellState extends ConsumerState<HomeShell>
   Widget build(BuildContext context) {
     final prefs = ref.watch(readerPreferencesProvider);
     final vocabCount = ref.watch(vocabularyProvider).items.length;
-    final palette = LexiPalette.ofMode(prefs.themeMode);
+    final palette = LexiPalette.of(context, prefs.themeMode);
 
     return RouteParallaxUnderlay(
       child: Scaffold(

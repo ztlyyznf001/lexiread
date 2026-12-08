@@ -125,7 +125,7 @@ class _ArticleSearchScreenState extends ConsumerState<ArticleSearchScreen> {
   @override
   Widget build(BuildContext context) {
     final prefs = ref.watch(readerPreferencesProvider);
-    final palette = LexiPalette.ofMode(prefs.themeMode);
+    final palette = LexiPalette.of(context, prefs.themeMode);
     final query = _ctrl.text.trim();
 
     return Scaffold(

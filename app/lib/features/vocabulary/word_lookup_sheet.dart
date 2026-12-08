@@ -6,7 +6,7 @@ import '../../core/ai/ai_models.dart';
 import '../../core/widgets/progress_widgets.dart';
 import 'dictionary_service.dart';
 
-/// Editorial word definition bottom sheet invoked on long-pressing any English word.
+/// Editorial word & multi-word phrase definition bottom sheet invoked on long-pressing any English word.
 class WordLookupSheet extends StatefulWidget {
   const WordLookupSheet({
     super.key,
@@ -16,9 +16,14 @@ class WordLookupSheet extends StatefulWidget {
     required this.initiallyCollected,
     required this.palette,
     required this.onToggleCollect,
+    this.phraseMatch,
+    this.initiallyPhraseCollected = false,
+    this.onToggleCollectTarget,
     this.onSpeakWord,
+    this.onSpeakTarget,
     this.onSpeakSentence,
     this.onRequestAiExplain,
+    this.onRequestAiExplainTarget,
   });
 
   final String rawWord;
@@ -27,10 +32,25 @@ class WordLookupSheet extends StatefulWidget {
   final bool initiallyCollected;
   final LexiPalette palette;
   final Future<bool> Function(bool nextCollected) onToggleCollect;
+  final DictionaryLookupResult? phraseMatch;
+  final bool initiallyPhraseCollected;
+  final Future<bool> Function(
+    bool nextCollected,
+    String targetWord,
+    DictionaryLookupResult targetLookup,
+  )?
+  onToggleCollectTarget;
   final VoidCallback? onSpeakWord;
+  final void Function(String targetWord)? onSpeakTarget;
   final VoidCallback? onSpeakSentence;
   final Future<AiWordExplanation> Function({bool forceRefresh})?
   onRequestAiExplain;
+  final Future<AiWordExplanation> Function(
+    String targetWord,
+    DictionaryLookupResult targetLookup, {
+    bool forceRefresh,
+  })?
+  onRequestAiExplainTarget;
 
   static Future<void> show(
     BuildContext context, {
@@ -40,9 +60,24 @@ class WordLookupSheet extends StatefulWidget {
     required bool initiallyCollected,
     required LexiPalette palette,
     required Future<bool> Function(bool nextCollected) onToggleCollect,
+    DictionaryLookupResult? phraseMatch,
+    bool initiallyPhraseCollected = false,
+    Future<bool> Function(
+      bool nextCollected,
+      String targetWord,
+      DictionaryLookupResult targetLookup,
+    )?
+    onToggleCollectTarget,
     VoidCallback? onSpeakWord,
+    void Function(String targetWord)? onSpeakTarget,
     VoidCallback? onSpeakSentence,
     Future<AiWordExplanation> Function({bool forceRefresh})? onRequestAiExplain,
+    Future<AiWordExplanation> Function(
+      String targetWord,
+      DictionaryLookupResult targetLookup, {
+      bool forceRefresh,
+    })?
+    onRequestAiExplainTarget,
   }) {
     return showModalBottomSheet(
       context: context,
@@ -55,9 +90,14 @@ class WordLookupSheet extends StatefulWidget {
         initiallyCollected: initiallyCollected,
         palette: palette,
         onToggleCollect: onToggleCollect,
+        phraseMatch: phraseMatch,
+        initiallyPhraseCollected: initiallyPhraseCollected,
+        onToggleCollectTarget: onToggleCollectTarget,
         onSpeakWord: onSpeakWord,
+        onSpeakTarget: onSpeakTarget,
         onSpeakSentence: onSpeakSentence,
         onRequestAiExplain: onRequestAiExplain,
+        onRequestAiExplainTarget: onRequestAiExplainTarget,
       ),
     );
   }
@@ -67,23 +107,55 @@ class WordLookupSheet extends StatefulWidget {
 }
 
 class _WordLookupSheetState extends State<WordLookupSheet> {
-  late bool _collected;
+  late bool _wordCollected;
+  late bool _phraseCollected;
+  bool _showPhrase = false;
   AiWordExplanation? _aiExplanation;
   bool _aiLoading = false;
 
   @override
   void initState() {
     super.initState();
-    _collected = widget.initiallyCollected;
+    _wordCollected = widget.initiallyCollected;
+    _phraseCollected = widget.initiallyPhraseCollected;
+  }
+
+  String get _activeWord => _showPhrase && widget.phraseMatch != null
+      ? widget.phraseMatch!.entry.word
+      : widget.rawWord;
+
+  DictionaryLookupResult get _activeLookup =>
+      _showPhrase && widget.phraseMatch != null
+      ? widget.phraseMatch!
+      : widget.lookupResult;
+
+  bool get _activeCollected => _showPhrase ? _phraseCollected : _wordCollected;
+
+  void _switchMode(bool showPhrase) {
+    if (_showPhrase == showPhrase) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _showPhrase = showPhrase;
+      _aiExplanation = null;
+      _aiLoading = false;
+    });
   }
 
   Future<void> _fetchAiExplanation({bool forceRefresh = false}) async {
-    final fn = widget.onRequestAiExplain;
-    if (fn == null || _aiLoading) return;
+    if (_aiLoading) return;
+    final targetFn = widget.onRequestAiExplainTarget;
+    final legacyFn = widget.onRequestAiExplain;
+    if (targetFn == null && legacyFn == null) return;
     HapticFeedback.selectionClick();
     setState(() => _aiLoading = true);
     try {
-      final result = await fn(forceRefresh: forceRefresh);
+      final result = targetFn != null
+          ? await targetFn(
+              _activeWord,
+              _activeLookup,
+              forceRefresh: forceRefresh,
+            )
+          : await legacyFn!(forceRefresh: forceRefresh);
       if (mounted) {
         setState(() {
           _aiExplanation = result;
@@ -96,22 +168,48 @@ class _WordLookupSheetState extends State<WordLookupSheet> {
   }
 
   Future<void> _toggle() async {
-    final target = !_collected;
-    setState(() => _collected = target);
-    final confirmed = await widget.onToggleCollect(target);
-    if (mounted && confirmed != _collected) {
-      setState(() => _collected = confirmed);
+    final isPhraseMode = _showPhrase && widget.phraseMatch != null;
+    final target = !_activeCollected;
+    setState(() {
+      if (isPhraseMode) {
+        _phraseCollected = target;
+      } else {
+        _wordCollected = target;
+      }
+    });
+    final confirmed = widget.onToggleCollectTarget != null
+        ? await widget.onToggleCollectTarget!(
+            target,
+            _activeWord,
+            _activeLookup,
+          )
+        : await widget.onToggleCollect(target);
+    if (mounted) {
+      setState(() {
+        if (isPhraseMode) {
+          _phraseCollected = confirmed;
+        } else {
+          _wordCollected = confirmed;
+        }
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final p = widget.palette;
-    final entry = widget.lookupResult.entry;
+    final activeLookup = _activeLookup;
+    final entry = activeLookup.entry;
+    final activeWord = _activeWord;
     final showLemma =
-        widget.lookupResult.isFromBundledDict &&
-        widget.lookupResult.matchedLemma !=
-            DictionaryService.normalizeWord(widget.rawWord);
+        !_showPhrase &&
+        activeLookup.isFromBundledDict &&
+        activeLookup.matchedLemma !=
+            DictionaryService.normalizeWord(activeWord);
+    final canSpeak = widget.onSpeakTarget != null || widget.onSpeakWord != null;
+    final canAiExplain =
+        widget.onRequestAiExplainTarget != null ||
+        widget.onRequestAiExplain != null;
 
     return Container(
       constraints: BoxConstraints(
@@ -142,6 +240,84 @@ class _WordLookupSheetState extends State<WordLookupSheet> {
               ),
               const SizedBox(height: 16),
 
+              // Multi-word phrase / idiom detection switcher
+              if (widget.phraseMatch != null) ...[
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: p.surfaceElevated,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: p.border),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: GestureDetector(
+                          key: const Key('lookup_mode_word'),
+                          onTap: () => _switchMode(false),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 160),
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 7,
+                              horizontal: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: !_showPhrase
+                                  ? p.surface
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                            child: Text(
+                              '单词 · ${widget.rawWord}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: !_showPhrase ? p.inkPrimary : p.inkMuted,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: GestureDetector(
+                          key: const Key('lookup_mode_phrase'),
+                          onTap: () => _switchMode(true),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 160),
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 7,
+                              horizontal: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _showPhrase
+                                  ? p.accent
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                            child: Text(
+                              '短语 · ${widget.phraseMatch!.entry.word}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: _showPhrase ? Colors.white : p.accent,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+
               // Word header + phonetics + source tag
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -155,21 +331,25 @@ class _WordLookupSheetState extends State<WordLookupSheet> {
                           spacing: 8,
                           children: [
                             Text(
-                              widget.rawWord,
+                              activeWord,
                               key: const Key('lookup_word_title'),
                               style: TextStyle(
-                                fontSize: 26,
+                                fontSize: _showPhrase ? 22 : 26,
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: -0.5,
                                 color: p.inkPrimary,
                               ),
                             ),
-                            if (widget.onSpeakWord != null)
+                            if (canSpeak)
                               InkWell(
                                 key: const Key('lookup_speak_word_btn'),
                                 onTap: () {
                                   HapticFeedback.selectionClick();
-                                  widget.onSpeakWord?.call();
+                                  if (widget.onSpeakTarget != null) {
+                                    widget.onSpeakTarget!(activeWord);
+                                  } else {
+                                    widget.onSpeakWord?.call();
+                                  }
                                 },
                                 borderRadius: BorderRadius.circular(18),
                                 child: Container(
@@ -213,7 +393,7 @@ class _WordLookupSheetState extends State<WordLookupSheet> {
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Text(
-                                  '原形: ${widget.lookupResult.matchedLemma}',
+                                  '原形: ${activeLookup.matchedLemma}',
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w600,
@@ -226,15 +406,17 @@ class _WordLookupSheetState extends State<WordLookupSheet> {
                         const SizedBox(height: 4),
                         Row(
                           children: [
-                            Text(
-                              entry.phonetic,
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: p.inkMuted,
-                                fontFamily: 'Courier',
+                            if (entry.phonetic.isNotEmpty) ...[
+                              Text(
+                                entry.phonetic,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: p.inkMuted,
+                                  fontFamily: 'Courier',
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 8),
+                              const SizedBox(width: 8),
+                            ],
                             Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 7,
@@ -268,7 +450,11 @@ class _WordLookupSheetState extends State<WordLookupSheet> {
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
-                      widget.lookupResult.isFromBundledDict ? '离线词典' : '语境兜底',
+                      _showPhrase
+                          ? '短语识别'
+                          : activeLookup.isFromBundledDict
+                          ? '离线词典'
+                          : '语境兜底',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
@@ -370,7 +556,7 @@ class _WordLookupSheetState extends State<WordLookupSheet> {
               const SizedBox(height: 12),
 
               // GLM Contextual Deep Dive Card (On-Demand + SQLite Cached)
-              if (widget.onRequestAiExplain != null) ...[
+              if (canAiExplain) ...[
                 _buildAiExplainSection(p),
                 const SizedBox(height: 14),
               ] else
@@ -381,10 +567,12 @@ class _WordLookupSheetState extends State<WordLookupSheet> {
                 width: double.infinity,
                 child: BounceBookmarkButton(
                   key: const Key('lookup_collect_button'),
-                  isCollected: _collected,
+                  isCollected: _activeCollected,
                   activeColor: p.accent,
                   inactiveColor: p.accent,
-                  label: _collected ? '已收藏到生词本（点击取消）' : '收藏到生词本',
+                  label: _activeCollected
+                      ? (_showPhrase ? '已收藏短语到生词本（点击取消）' : '已收藏到生词本（点击取消）')
+                      : (_showPhrase ? '收藏短语到生词本' : '收藏到生词本'),
                   onToggle: _toggle,
                 ),
               ),

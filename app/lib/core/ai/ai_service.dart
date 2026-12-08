@@ -325,6 +325,226 @@ class AiAssistantService extends ChangeNotifier {
     return withLatency;
   }
 
+  /// Translates a single paragraph into natural Chinese with SQLite v5 caching,
+  /// Node GLM BFF proxy, Direct GLM fallback, and 0ms offline bilingual gloss fallback.
+  Future<AiParagraphTranslation> translateParagraph({
+    required Article article,
+    required int paragraphIndex,
+    required DictionaryService dictionary,
+    bool forceRefresh = false,
+  }) async {
+    final sw = Stopwatch()..start();
+    final paragraph =
+        paragraphIndex >= 0 && paragraphIndex < article.paragraphs.length
+        ? article.paragraphs[paragraphIndex]
+        : '';
+    final db = await _db.database;
+
+    if (!forceRefresh) {
+      final rows = await db.query(
+        'paragraph_translations',
+        where: 'article_id = ? AND paragraph_index = ?',
+        whereArgs: [article.id, paragraphIndex],
+        limit: 1,
+      );
+      if (rows.isNotEmpty) {
+        sw.stop();
+        final cached = AiParagraphTranslation.fromDb(
+          rows.first,
+        ).copyWith(fromCache: true, latencyMs: sw.elapsedMilliseconds);
+        _trackInference(
+          feature: 'paragraph_translate',
+          model: cached.model,
+          source: cached.source.wireName,
+          cacheHit: true,
+          latencyMs: sw.elapsedMilliseconds,
+          totalTokens: 0,
+          fallbackUsed: cached.source == AiProviderSource.offlineRule,
+          articleId: article.id,
+        );
+        unawaited(
+          _analytics.track(AnalyticsEventName.paragraphTranslate, {
+            'article_id': article.id,
+            'paragraph_index': paragraphIndex,
+            'source': cached.source.wireName,
+            'cache_hit': true,
+            'latency_ms': sw.elapsedMilliseconds,
+          }),
+        );
+        return cached;
+      }
+    }
+
+    final net = _readNetwork();
+    AiParagraphTranslation? generated;
+
+    if (!net.isOffline && paragraph.isNotEmpty) {
+      if (net.transportMode == SyncTransportMode.localServer) {
+        generated = await _tryServerTranslateParagraph(
+          baseUrl: net.serverBaseUrl,
+          article: article,
+          paragraphIndex: paragraphIndex,
+          paragraph: paragraph,
+          forceRefresh: forceRefresh,
+        );
+      }
+      if (generated == null) {
+        final directKey = await _ensureDirectKey();
+        if (directKey != null && directKey.isNotEmpty) {
+          generated = await _tryDirectGlmTranslateParagraph(
+            apiKey: directKey,
+            article: article,
+            paragraphIndex: paragraphIndex,
+            paragraph: paragraph,
+          );
+        }
+      }
+    }
+
+    final result =
+        generated ??
+        OfflineAiFallbackGenerator.translateParagraph(
+          articleId: article.id,
+          paragraphIndex: paragraphIndex,
+          paragraph: paragraph,
+          dictionary: dictionary,
+        );
+
+    sw.stop();
+    final withLatency = result.copyWith(latencyMs: sw.elapsedMilliseconds);
+
+    if (withLatency.source != AiProviderSource.offlineRule) {
+      await db.insert(
+        'paragraph_translations',
+        withLatency.toDb(),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      _db.bumpRevision();
+    }
+
+    _trackInference(
+      feature: 'paragraph_translate',
+      model: withLatency.model,
+      source: withLatency.source.wireName,
+      cacheHit: false,
+      latencyMs: sw.elapsedMilliseconds,
+      totalTokens: withLatency.totalTokens,
+      fallbackUsed: withLatency.source == AiProviderSource.offlineRule,
+      articleId: article.id,
+    );
+    unawaited(
+      _analytics.track(AnalyticsEventName.paragraphTranslate, {
+        'article_id': article.id,
+        'paragraph_index': paragraphIndex,
+        'source': withLatency.source.wireName,
+        'cache_hit': false,
+        'latency_ms': sw.elapsedMilliseconds,
+      }),
+    );
+    return withLatency;
+  }
+
+  Future<AiParagraphTranslation?> _tryServerTranslateParagraph({
+    required String baseUrl,
+    required Article article,
+    required int paragraphIndex,
+    required String paragraph,
+    required bool forceRefresh,
+  }) async {
+    final jwt = _readJwt();
+    if (jwt == null || jwt.isEmpty) return null;
+    try {
+      final resp = await _http
+          .post(
+            Uri.parse('$baseUrl/api/ai/translate-paragraph'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $jwt',
+            },
+            body: jsonEncode({
+              'article_id': article.id,
+              'article_title': article.title,
+              'paragraph_index': paragraphIndex,
+              'paragraph': paragraph,
+              'force_refresh': forceRefresh,
+            }),
+          )
+          .timeout(const Duration(seconds: 15));
+      if (resp.statusCode != 200) return null;
+      final body =
+          jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
+      final data = Map<String, dynamic>.from(body['data'] as Map);
+      final zh = '${data['translation_zh'] ?? ''}'.trim();
+      if (zh.isEmpty) return null;
+      return AiParagraphTranslation(
+        articleId: article.id,
+        paragraphIndex: paragraphIndex,
+        translationZh: zh,
+        model: '${body['model'] ?? activeModel}',
+        source: AiProviderSource.glmServer,
+        totalTokens: (body['total_tokens'] as num?)?.toInt() ?? 0,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<AiParagraphTranslation?> _tryDirectGlmTranslateParagraph({
+    required String apiKey,
+    required Article article,
+    required int paragraphIndex,
+    required String paragraph,
+  }) async {
+    try {
+      final resp = await _http
+          .post(
+            Uri.parse(activeBaseUrl),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $apiKey',
+            },
+            body: jsonEncode({
+              'model': activeModel,
+              'temperature': 0.2,
+              'response_format': {'type': 'json_object'},
+              'messages': [
+                {
+                  'role': 'system',
+                  'content':
+                      'You are an expert English-to-Chinese literary and technical translator. Return strictly valid JSON with a single key "translation_zh" containing a natural, accurate Simplified Chinese translation of the given English paragraph.',
+                },
+                {
+                  'role': 'user',
+                  'content':
+                      'Article: "${article.title}"\nParagraph: $paragraph',
+                },
+              ],
+            }),
+          )
+          .timeout(const Duration(seconds: 18));
+      if (resp.statusCode < 200 || resp.statusCode >= 300) return null;
+      final body =
+          jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
+      final content = _extractContent(body);
+      if (content == null) return null;
+      final data = _extractJsonObject(content);
+      final zh = '${data['translation_zh'] ?? ''}'.trim();
+      if (zh.isEmpty) return null;
+      final tokens =
+          ((body['usage'] as Map?)?['total_tokens'] as num?)?.toInt() ?? 0;
+      return AiParagraphTranslation(
+        articleId: article.id,
+        paragraphIndex: paragraphIndex,
+        translationZh: zh,
+        model: '${body['model'] ?? activeModel}',
+        source: AiProviderSource.glmDirect,
+        totalTokens: tokens,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Quick connectivity probe for the Debug Panel so users can verify their GLM key immediately.
   Future<({bool ok, String message, int latencyMs})> testGlmConnection() async {
     final sw = Stopwatch()..start();

@@ -5,6 +5,7 @@ import '../../core/db/app_database.dart';
 import '../../core/db/models.dart';
 import '../../core/sync/sync_engine.dart';
 import 'dictionary_service.dart';
+import 'sm2_scheduler.dart';
 
 /// Offline-first Vocabulary Repository with soft-delete tombstones & sync outbox.
 class VocabularyRepository {
@@ -108,6 +109,11 @@ class VocabularyRepository {
       syncStatus: 'pending',
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
+      easeFactor: existing?.easeFactor ?? Sm2Scheduler.defaultEaseFactor,
+      intervalDays: existing?.intervalDays ?? 0,
+      reviewCount: existing?.reviewCount ?? 0,
+      nextReviewAt: existing?.nextReviewAt ?? 0,
+      lastReviewedAt: existing?.lastReviewedAt,
     );
 
     await db.insert(
@@ -169,6 +175,11 @@ class VocabularyRepository {
       syncStatus: 'pending',
       createdAt: existing.createdAt,
       updatedAt: now,
+      easeFactor: existing.easeFactor,
+      intervalDays: existing.intervalDays,
+      reviewCount: existing.reviewCount,
+      nextReviewAt: existing.nextReviewAt,
+      lastReviewedAt: existing.lastReviewedAt,
     );
 
     await db.insert(
@@ -255,5 +266,63 @@ class VocabularyRepository {
     if (rows.isNotEmpty) {
       await softDeleteWord(userId: userId, vocabId: rows.first['id'] as String);
     }
+  }
+
+  /// Applies an SM-2 flashcard rating to [entry], persists scheduling fields in
+  /// SQLite v5, and enqueues an outbox update for cross-device sync.
+  Future<VocabularyEntry> recordReview({
+    required String userId,
+    required VocabularyEntry entry,
+    required Sm2Rating rating,
+    DateTime? now,
+  }) async {
+    final db = await _db.database;
+    final currentTime = now ?? DateTime.now();
+    final nowMs = currentTime.millisecondsSinceEpoch;
+    final sched = Sm2Scheduler.schedule(
+      easeFactor: entry.easeFactor,
+      intervalDays: entry.intervalDays,
+      reviewCount: entry.reviewCount,
+      rating: rating,
+      now: currentTime,
+    );
+    final nextVersion = entry.version + 1;
+    final updated = entry.copyWith(
+      version: nextVersion,
+      syncStatus: 'pending',
+      updatedAt: nowMs,
+      easeFactor: sched.easeFactor,
+      intervalDays: sched.intervalDays,
+      reviewCount: sched.reviewCount,
+      nextReviewAt: sched.nextReviewAt,
+      lastReviewedAt: nowMs,
+    );
+
+    await db.update(
+      'vocabulary',
+      {
+        'ease_factor': updated.easeFactor,
+        'interval_days': updated.intervalDays,
+        'review_count': updated.reviewCount,
+        'next_review_at': updated.nextReviewAt,
+        'last_reviewed_at': updated.lastReviewedAt,
+        'version': updated.version,
+        'sync_status': 'pending',
+        'updated_at': nowMs,
+      },
+      where: 'id = ? AND user_id = ?',
+      whereArgs: [entry.id, userId],
+    );
+    _db.bumpRevision();
+
+    await _syncEngine.enqueueMutation(
+      userId: userId,
+      entityType: 'vocabulary',
+      entityKey: '${entry.wordNormalized}::${entry.articleId}',
+      operation: 'upsert',
+      payload: updated.toDb(),
+      baseVersion: nextVersion,
+    );
+    return updated;
   }
 }

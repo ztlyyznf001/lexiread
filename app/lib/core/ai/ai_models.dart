@@ -266,3 +266,58 @@ class ReadabilityAnalysis {
   final String suggestedCefr;
   final String rationale;
 }
+
+class AiParagraphTranslation {
+  const AiParagraphTranslation({
+    required this.articleId,
+    required this.paragraphIndex,
+    required this.translationZh,
+    required this.model,
+    required this.source,
+    this.fromCache = false,
+    this.latencyMs = 0,
+    this.totalTokens = 0,
+  });
+
+  final String articleId;
+  final int paragraphIndex;
+  final String translationZh;
+  final String model;
+  final AiProviderSource source;
+  final bool fromCache;
+  final int latencyMs;
+  final int totalTokens;
+
+  AiParagraphTranslation copyWith({bool? fromCache, int? latencyMs}) {
+    return AiParagraphTranslation(
+      articleId: articleId,
+      paragraphIndex: paragraphIndex,
+      translationZh: translationZh,
+      model: model,
+      source: source,
+      fromCache: fromCache ?? this.fromCache,
+      latencyMs: latencyMs ?? this.latencyMs,
+      totalTokens: totalTokens,
+    );
+  }
+
+  factory AiParagraphTranslation.fromDb(Map<String, Object?> row) {
+    return AiParagraphTranslation(
+      articleId: row['article_id'] as String,
+      paragraphIndex: (row['paragraph_index'] as num).toInt(),
+      translationZh: row['translation_zh'] as String,
+      model: row['model'] as String,
+      source: AiProviderSource.fromWire(row['source'] as String?),
+      fromCache: true,
+    );
+  }
+
+  Map<String, Object?> toDb() => {
+    'article_id': articleId,
+    'paragraph_index': paragraphIndex,
+    'translation_zh': translationZh,
+    'source': source.wireName,
+    'model': model,
+    'updated_at': DateTime.now().millisecondsSinceEpoch,
+  };
+}

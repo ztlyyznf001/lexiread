@@ -918,6 +918,84 @@ export function createAppServer({
         });
       }
 
+      if (req.method === 'POST' && url.pathname === '/api/ai/translate-paragraph') {
+        const claims = authenticateRequest(req);
+        if (!claims) {
+          return sendJson(res, 401, {
+            error: 'Unauthorized: valid Bearer JWT required',
+          });
+        }
+        const body = await readJsonBody(req);
+        const articleId = String(body.article_id || 'custom').trim();
+        const articleTitle = String(body.article_title || '').trim();
+        const paragraphIndex = Number(body.paragraph_index ?? 0);
+        const paragraph = String(body.paragraph || '').trim();
+        if (!paragraph) {
+          return sendJson(res, 400, { error: 'Missing paragraph text' });
+        }
+
+        const cacheKey = crypto
+          .createHash('sha256')
+          .update(`para::${articleId}::${paragraphIndex}::${paragraph}`)
+          .digest('hex');
+        const cached = stmts.getAiCache.get(cacheKey);
+        if (cached && !body.force_refresh) {
+          return sendJson(res, 200, {
+            ok: true,
+            provider: 'zhipu_glm',
+            model: cached.model,
+            cache_hit: true,
+            total_tokens: 0,
+            data: JSON.parse(cached.response_json),
+          });
+        }
+
+        if (!glmApiKey) {
+          return sendJson(res, 503, {
+            error: 'ZHIPU_API_KEY not configured on server',
+            fallback_recommended: true,
+          });
+        }
+
+        const { data, totalTokens, model } = await callZhipuGlm({
+          apiKey: glmApiKey,
+          baseUrl: glmBaseUrl,
+          model: glmModel,
+          temperature: 0.2,
+          fetchImpl,
+          messages: [
+            {
+              role: 'system',
+              content:
+                'You are an expert English-to-Chinese literary and technical translator. Return strictly valid JSON with key "translation_zh" containing a natural, accurate Simplified Chinese translation of the given English paragraph.',
+            },
+            {
+              role: 'user',
+              content: `Article: "${articleTitle}"\nParagraph: ${paragraph}`,
+            },
+          ],
+        });
+
+        const normalized = {
+          translation_zh: String(data.translation_zh || '').trim(),
+        };
+        stmts.upsertAiCache.run(
+          cacheKey,
+          'translate_paragraph',
+          JSON.stringify(normalized),
+          model,
+          Date.now(),
+        );
+        return sendJson(res, 200, {
+          ok: true,
+          provider: 'zhipu_glm',
+          model,
+          cache_hit: false,
+          total_tokens: totalTokens,
+          data: normalized,
+        });
+      }
+
       return sendJson(res, 404, { error: 'Not Found' });
     } catch (err) {
       return sendJson(res, 500, { error: err.message });

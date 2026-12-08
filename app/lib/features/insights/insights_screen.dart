@@ -5,8 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
 import '../../app/theme.dart';
+import '../../core/widgets/interactive_hero_route.dart';
 import '../debug/debug_panel_screen.dart';
 import '../reader/reader_settings_sheet.dart';
+import '../vocabulary/vocab_flashcard_screen.dart';
 import 'insights_repository.dart';
 
 /// Data Insights Dashboard Tab:
@@ -49,7 +51,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
   Widget build(BuildContext context) {
     final prefs = ref.watch(readerPreferencesProvider);
     final auth = ref.watch(authProvider);
-    final palette = LexiPalette.ofMode(prefs.themeMode);
+    final palette = LexiPalette.of(context, prefs.themeMode);
     final analytics = ref.watch(analyticsServiceProvider);
     final snap = _snapshot ?? const InsightsSnapshot();
 
@@ -291,6 +293,14 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                 ),
                 const SizedBox(height: 16),
 
+                // SM-2 Vocabulary Mastery Breakdown Card
+                _buildVocabMasteryCard(palette, snap.vocabMastery),
+                const SizedBox(height: 16),
+
+                // AI Quiz, Cache Efficiency & Audio/Bilingual Card
+                _buildAiMetricsCard(palette, snap.aiStats),
+                const SizedBox(height: 16),
+
                 // Account & Settings Card
                 Container(
                   padding: const EdgeInsets.all(16),
@@ -403,6 +413,272 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildVocabMasteryCard(LexiPalette palette, VocabMasteryStats stats) {
+    final total = math.max(1, stats.totalWords);
+    final masteredFlex = (stats.masteredCount * 100 / total).round();
+    final learningFlex = (stats.learningCount * 100 / total).round();
+    final dueFlex = (stats.dueNowCount * 100 / total).round();
+
+    return Container(
+      key: const Key('insights_vocab_mastery_card'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: palette.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '生词本 SM-2 记忆分布',
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w800,
+                        color: palette.inkPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '累计复习 ${stats.totalReviews} 次 · 记忆保持率 ${stats.recallSuccessPct.toStringAsFixed(0)}%',
+                      style: TextStyle(fontSize: 12, color: palette.inkMuted),
+                    ),
+                  ],
+                ),
+              ),
+              if (stats.totalWords > 0)
+                FilledButton.tonal(
+                  key: const Key('insights_open_flashcard_btn'),
+                  onPressed: () async {
+                    await Navigator.of(context).push(
+                      InteractiveHeroPageRoute(
+                        useSlideTransition: true,
+                        builder: (_) => VocabFlashcardScreen(
+                          onlyDue: stats.dueNowCount > 0,
+                        ),
+                      ),
+                    );
+                    if (mounted) _reload();
+                  },
+                  style: FilledButton.styleFrom(
+                    backgroundColor: palette.accentSoft,
+                    foregroundColor: palette.accent,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 6,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  child: const Text(
+                    '闪卡复习',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(7),
+            child: SizedBox(
+              height: 11,
+              child: stats.totalWords == 0
+                  ? Container(color: palette.surfaceElevated)
+                  : Row(
+                      children: [
+                        if (masteredFlex > 0)
+                          Expanded(
+                            flex: masteredFlex,
+                            child: Container(color: palette.success),
+                          ),
+                        if (learningFlex > 0)
+                          Expanded(
+                            flex: learningFlex,
+                            child: Container(color: const Color(0xFF2563EB)),
+                          ),
+                        if (dueFlex > 0)
+                          Expanded(
+                            flex: dueFlex,
+                            child: Container(color: palette.accent),
+                          ),
+                      ],
+                    ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _miniStatPill(
+                  palette,
+                  label: '已掌握',
+                  value: '${stats.masteredCount}',
+                  color: palette.success,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _miniStatPill(
+                  palette,
+                  label: '巩固中',
+                  value: '${stats.learningCount}',
+                  color: const Color(0xFF2563EB),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _miniStatPill(
+                  palette,
+                  label: '待复习',
+                  value: '${stats.dueNowCount}',
+                  color: palette.accent,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAiMetricsCard(LexiPalette palette, AiInsightStats stats) {
+    return Container(
+      key: const Key('insights_ai_metrics_card'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: palette.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'AI 助读、听书与测验效能',
+            style: TextStyle(
+              fontSize: 15.5,
+              fontWeight: FontWeight.w800,
+              color: palette.inkPrimary,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            '聚合 ai_inference / quiz_submit / tts_listen / paragraph_translate 事件',
+            style: TextStyle(fontSize: 12, color: palette.inkMuted),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: _miniStatPill(
+                  palette,
+                  label: 'AI 缓存命中',
+                  value: stats.totalAiCalls == 0
+                      ? '0%'
+                      : '${(stats.cacheHitRate * 100).round()}%',
+                  color: palette.success,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _miniStatPill(
+                  palette,
+                  label: 'AI 平均耗时',
+                  value: '${stats.avgLatencyMs}ms',
+                  color: const Color(0xFF2563EB),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: _miniStatPill(
+                  palette,
+                  label: '精读测验正确率',
+                  value: stats.quizAttempts == 0
+                      ? '--'
+                      : '${stats.quizAccuracyPct.round()}% (${stats.quizAttempts}次)',
+                  color: palette.accent,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _miniStatPill(
+                  palette,
+                  label: '听书 / 段落译文',
+                  value:
+                      '${stats.ttsSessions} / ${stats.paragraphTranslations}',
+                  color: palette.warning,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _miniStatPill(
+    LexiPalette palette, {
+    required String label,
+    required String value,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+      decoration: BoxDecoration(
+        color: palette.background,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: palette.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 7,
+                height: 7,
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: palette.inkMuted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 5),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: palette.inkPrimary,
+            ),
+          ),
+        ],
       ),
     );
   }

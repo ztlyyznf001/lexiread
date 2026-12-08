@@ -540,18 +540,28 @@ void main() {
           'duration_ms': 28000,
           'source': 'glm_direct',
         });
+        await service.track(AnalyticsEventName.vocabReview, {
+          'word': 'pragmatic',
+          'rating': 'good',
+          'new_interval_days': 6,
+          'ease_factor': 2.5,
+          'review_count': 2,
+          'response_ms': 2200,
+        });
         await service.flushWriteBuffer();
 
         final insightsRepo = InsightsRepository(db: appDb);
         final reports = await insightsRepo.runLiveSqlReports();
-        expect(reports.length, 4);
+        expect(reports.length, 5);
         expect(reports[0].rows, isNotEmpty);
         expect(reports[1].rows, isNotEmpty);
         expect(reports[2].rows, isNotEmpty);
         expect(reports[3].rows, isNotEmpty);
+        expect(reports[4].rows, isNotEmpty);
         expect(reports[1].columns, contains('finish_rate_pct'));
         expect(reports[2].columns, contains('offline_hit_pct'));
         expect(reports[3].columns, contains('quiz_pass_pct'));
+        expect(reports[4].columns, contains('avg_next_interval_days'));
 
         service.dispose();
         await appDb.close();
